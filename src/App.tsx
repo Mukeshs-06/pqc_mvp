@@ -610,6 +610,12 @@ export function App() {
           schematicFallback
         )}
 
+        {/* CAD viewport corner alignment brackets */}
+        <span aria-hidden="true" className="pointer-events-none absolute left-2 top-2 z-10 h-2.5 w-2.5 border-l border-t border-slate-500/40" />
+        <span aria-hidden="true" className="pointer-events-none absolute right-2 top-2 z-10 h-2.5 w-2.5 border-r border-t border-slate-500/40" />
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-2 left-2 z-10 h-2.5 w-2.5 border-b border-l border-slate-500/40" />
+        <span aria-hidden="true" className="pointer-events-none absolute bottom-2 right-2 z-10 h-2.5 w-2.5 border-b border-r border-slate-500/40" />
+
         {/* Intro Onboarding Dialog */}
         {showOnboarding && (
           <dialog

@@ -7,9 +7,11 @@ import {
   Eye,
   EyeOff,
   Info,
+  Lock,
   Pause,
   Play,
   RotateCcw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sigma,
@@ -156,6 +158,8 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   const [stationsOpen, setStationsOpen] = useState(false);
   const [showMath, setShowMath] = useState(false);
   const [showBenchmark, setShowBenchmark] = useState(false);
+  const [handshakeMsg, setHandshakeMsg] = useState('VIT-PQC-2026');
+  const [handshakeMode, setHandshakeMode] = useState<'RSA' | 'MLKEM'>('MLKEM');
 
   const quizCorrectCount = BRIEFING_CARDS.reduce(
     (sum, c) => (quizAnswers[c.step] === c.correctIndex ? sum + 1 : sum),
@@ -1003,6 +1007,114 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                     {monteCarloResult.meanBadError.toFixed(2)} u ({monteCarloResult.durationMs.toFixed(1)} ms)
                   </div>
                 )}
+              </div>
+
+              {/* Live Fractional-to-Rounded Coordinate Table */}
+              <div className="mt-2.5 rounded border border-[#272C36] bg-[#14171D] p-2.5 font-mono text-[10px]">
+                <div className="text-slate-400">LIVE COORDINATE ROUNDING (DRAG TARGET TO WATCH)</div>
+                <div className="mt-1.5 space-y-1 text-[9.5px]">
+                  <div className="flex justify-between text-cyan-200">
+                    <span>Target t</span>
+                    <span>
+                      [{lattice.targetPoint.map((v) => v.toFixed(2)).join(', ')}]
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-emerald-300">
+                    <span>Alice (Private)</span>
+                    <span>
+                      [{lattice.goodFractionalCoords.map((v) => v.toFixed(2)).join(', ')}] → [
+                      {lattice.goodRoundedCoords.join(', ')}]
+                    </span>
+                  </div>
+                  <div
+                    className={`flex justify-between ${
+                      lattice.badRecoverySucceeded ? 'text-red-400' : 'text-amber-300'
+                    }`}
+                  >
+                    <span>Attacker (Skew)</span>
+                    <span>
+                      [{lattice.badFractionalCoords.map((v) => v.toFixed(2)).join(', ')}] → [
+                      {lattice.badRoundedCoords.join(', ')}]
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Interactive Quantum-Safe Handshake Message Demo */}
+              <div className="mt-2.5 rounded border border-[#272C36] bg-[#14171D] p-2.5 font-mono text-[10px]">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1 text-slate-300">
+                    <Lock className="h-3 w-3 text-cyan-400" /> LIVE ENCRYPTED MESSAGE TEST
+                  </span>
+                  <div className="flex gap-1 text-[9px]">
+                    <button
+                      type="button"
+                      onClick={() => setHandshakeMode('RSA')}
+                      className={`rounded border px-1.5 py-0.5 ${
+                        handshakeMode === 'RSA'
+                          ? 'border-red-400 bg-red-500/20 text-red-300'
+                          : 'border-[#272C36] bg-[#0E1116] text-slate-400'
+                      }`}
+                    >
+                      RSA
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHandshakeMode('MLKEM')}
+                      className={`rounded border px-1.5 py-0.5 ${
+                        handshakeMode === 'MLKEM'
+                          ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                          : 'border-[#272C36] bg-[#0E1116] text-slate-400'
+                      }`}
+                    >
+                      ML-KEM
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center gap-1.5">
+                  <Send className="h-3 w-3 shrink-0 text-slate-400" />
+                  <input
+                    aria-label="Test secret message"
+                    type="text"
+                    maxLength={18}
+                    value={handshakeMsg}
+                    onChange={(e) => setHandshakeMsg(e.target.value)}
+                    className="w-full rounded border border-[#272C36] bg-[#0E1116] px-2 py-1 text-[10px] text-slate-100 outline-none focus:border-cyan-400"
+                  />
+                </div>
+                <div className="mt-2 space-y-1 rounded border border-[#272C36] bg-[#0E1116] p-2 text-[9.5px]">
+                  {handshakeMode === 'RSA' ? (
+                    <>
+                      <div className="text-red-400">
+                        Shor QFT cracked N={shorN} (r={shorResult.truePeriod ?? '?'}) → Key Leaked!
+                      </div>
+                      <div className="text-slate-300">
+                        Attacker reads: <strong className="text-red-300">"{handshakeMsg || 'EMPTY'}"</strong>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="text-emerald-300">
+                        Bob (Private Basis):{' '}
+                        {lattice.goodRecoverySucceeded
+                          ? `Decrypted "${handshakeMsg || 'EMPTY'}"`
+                          : 'Noise exceeded decoding cell!'}
+                      </div>
+                      <div
+                        className={
+                          lattice.badRecoverySucceeded ? 'text-red-400' : 'text-amber-300'
+                        }
+                      >
+                        Quantum Attacker (Skew):{' '}
+                        {lattice.badRecoverySucceeded
+                          ? `WARN: Key recovered → "${handshakeMsg || 'EMPTY'}"`
+                          : `Garbled (${Array.from(handshakeMsg || 'MSG')
+                              .map((ch, i) => String.fromCharCode(65 + ((ch.charCodeAt(0) + i * 7 + 13) % 26)))
+                              .join('')})`}
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
 
               <div className="mt-2.5 rounded border border-[#272C36] bg-[#14171D] p-2.5 font-mono text-[10px]">

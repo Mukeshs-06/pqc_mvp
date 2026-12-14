@@ -1095,6 +1095,19 @@ function LatticeZone({
         />
       </mesh>
 
+      {/* Private Voronoi / Decoding Cell around Secret Point (2x2x2 cube in lattice units) */}
+      {showGoodBasis && (
+        <mesh position={secretWorld}>
+          <boxGeometry args={[2 * LATTICE_SCALE, 2 * LATTICE_SCALE, 2 * LATTICE_SCALE]} />
+          <meshBasicMaterial
+            color={lattice.goodRecoverySucceeded ? '#10b981' : '#ef4444'}
+            wireframe
+            transparent
+            opacity={0.26}
+          />
+        </mesh>
+      )}
+
       {/* LWE Error Noise Cloud */}
       {noiseLevel > 0.01 && (
         <mesh position={secretWorld} onClick={() => onSelectStation('LWE-ERR')}>

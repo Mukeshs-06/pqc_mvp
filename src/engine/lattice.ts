@@ -24,6 +24,10 @@ export interface LatticeAnalysis {
   targetPoint: Vec3;
   goodBasisRecovery: Vec3;
   badBasisRecovery: Vec3;
+  goodFractionalCoords: Vec3;
+  badFractionalCoords: Vec3;
+  goodRoundedCoords: [number, number, number];
+  badRoundedCoords: [number, number, number];
   goodRecoverySucceeded: boolean;
   badRecoverySucceeded: boolean;
   badRecoveryErrorDistance: number;
@@ -96,14 +100,29 @@ function reconstructFromCoeffs(cols: [Vec3, Vec3, Vec3], coeffs: Vec3): Vec3 {
   ];
 }
 
-function babaiRound(basis: [Vec3, Vec3, Vec3], target: Vec3): Vec3 {
+function babaiRoundDetailed(
+  basis: [Vec3, Vec3, Vec3],
+  target: Vec3
+): {
+  recovered: Vec3;
+  fractional: Vec3;
+  rounded: [number, number, number];
+} {
   const fractional = solve3x3(basis, target);
-  const rounded: Vec3 = [
+  const rounded: [number, number, number] = [
     Math.round(fractional[0]),
     Math.round(fractional[1]),
     Math.round(fractional[2]),
   ];
-  return reconstructFromCoeffs(basis, rounded);
+  return {
+    recovered: reconstructFromCoeffs(basis, rounded),
+    fractional,
+    rounded,
+  };
+}
+
+function babaiRound(basis: [Vec3, Vec3, Vec3], target: Vec3): Vec3 {
+  return babaiRoundDetailed(basis, target).recovered;
 }
 
 export function orthogonalityDefect(basis: [Vec3, Vec3, Vec3]): number {
@@ -213,8 +232,10 @@ export function analyzeLattice3D(
   }
 
   const targetPoint = add3(secretPoint, errorVector);
-  const goodBasisRecovery = babaiRound(goodBasis, targetPoint);
-  const badBasisRecovery = babaiRound(badBasis, targetPoint);
+  const goodDetail = babaiRoundDetailed(goodBasis, targetPoint);
+  const badDetail = babaiRoundDetailed(badBasis, targetPoint);
+  const goodBasisRecovery = goodDetail.recovered;
+  const badBasisRecovery = badDetail.recovered;
 
   const goodRecoverySucceeded = norm3(sub3(goodBasisRecovery, secretPoint)) < 1e-4;
   const badRecoveryErrorDistance = norm3(sub3(badBasisRecovery, secretPoint));
@@ -235,6 +256,10 @@ export function analyzeLattice3D(
     targetPoint,
     goodBasisRecovery,
     badBasisRecovery,
+    goodFractionalCoords: goodDetail.fractional,
+    badFractionalCoords: badDetail.fractional,
+    goodRoundedCoords: goodDetail.rounded,
+    badRoundedCoords: badDetail.rounded,
     goodRecoverySucceeded,
     badRecoverySucceeded,
     badRecoveryErrorDistance,

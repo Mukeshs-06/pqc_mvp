@@ -121,6 +121,13 @@ describe('3D Lattice & LWE Engine (Standard + 729-Node Monte Carlo)', () => {
     expect(draggedNearZero.badRecoverySucceeded).toBe(true);
   });
 
+  it('exposes exact fractional and rounded Babai coordinates for educational inspection', () => {
+    const res = analyzeLattice3D(100, 0.72);
+    expect(res.goodRoundedCoords).toEqual([1, 0, 1]);
+    expect(res.badRoundedCoords).not.toEqual([1, 0, 1]);
+    expect(res.goodFractionalCoords[0]).toBeCloseTo(res.targetPoint[0] / 2, 5);
+  });
+
   it('computes valid mod q LWE vector', () => {
     const kyber = computeToyKyberLWE(0.5);
     expect(kyber.publicB[0]).toBeGreaterThanOrEqual(0);
