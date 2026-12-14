@@ -5,4 +5,5 @@ dist-ssr
 .DS_Store
 .env
 *.mp4
+AudioProduction/
 tsconfig.tsbuildinfo
