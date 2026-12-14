@@ -36,9 +36,16 @@ import {
 } from '../engine/lattice';
 import { BreachChallenge } from './BreachChallenge';
 import { labAudio } from '../utils/audio';
-import type { InterferenceStage } from './Scene3D';
+import type { GraphicsQuality, InterferenceStage } from './Scene3D';
+import type { LatticeInspectMode } from '../data/demoTimeline';
 
 export type AppMode = 'BRIEFING' | 'LAB' | 'CHALLENGE';
+
+export interface SimEventEntry {
+  time: string;
+  message: string;
+  tone: 'info' | 'warn' | 'ok';
+}
 
 interface StationsDockProps {
   mode: AppMode;
@@ -75,6 +82,11 @@ interface StationsDockProps {
   quizAnswers: Record<number, number>;
   onSelectQuizAnswer: (step: number, optionIndex: number) => void;
   onOpenSummary: () => void;
+  inspectMode: LatticeInspectMode;
+  onChangeInspectMode: (m: LatticeInspectMode) => void;
+  graphicsQuality: GraphicsQuality;
+  onChangeGraphicsQuality: (q: GraphicsQuality) => void;
+  eventLog: SimEventEntry[];
 }
 
 const STAGE_LABELS: Record<InterferenceStage, string> = {
@@ -119,6 +131,11 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   quizAnswers,
   onSelectQuizAnswer,
   onOpenSummary,
+  inspectMode,
+  onChangeInspectMode,
+  graphicsQuality,
+  onChangeGraphicsQuality,
+  eventLog,
 }) => {
   const panel = useRef<HTMLDivElement>(null);
   const [stationsOpen, setStationsOpen] = useState(false);
@@ -384,6 +401,74 @@ export const StationsDock: React.FC<StationsDockProps> = ({
             {stationMeta.formula}
           </div>
         )}
+
+        {/* Simulated Digital Twin KPIs & 3D Inspection Modes */}
+        <div className="mt-2.5 grid grid-cols-3 gap-1.5 font-mono text-[9px]">
+          <div className="rounded border border-[#272C36] bg-[#14171D] p-1.5">
+            <div className="text-slate-400">SIM QFT PERIOD</div>
+            <div className="mt-0.5 text-[11px] font-bold text-cyan-300">
+              r = {shorResult.truePeriod ?? '—'}
+            </div>
+          </div>
+          <div className="rounded border border-[#272C36] bg-[#14171D] p-1.5">
+            <div className="text-slate-400">SKEW DEFECT</div>
+            <div className="mt-0.5 text-[11px] font-bold text-amber-300">
+              {lattice.orthogonalityDefectBad.toFixed(1)}×
+            </div>
+          </div>
+          <div className="rounded border border-[#272C36] bg-[#14171D] p-1.5">
+            <div className="text-slate-400">PUBLIC ERR</div>
+            <div
+              className={`mt-0.5 text-[11px] font-bold ${
+                lattice.badRecoverySucceeded ? 'text-red-400' : 'text-emerald-400'
+              }`}
+            >
+              {lattice.badRecoveryErrorDistance.toFixed(2)} u
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-1 font-mono text-[9px]">
+          <div className="flex gap-1">
+            {(
+              [
+                ['NORMAL', 'Standard'],
+                ['EXPLODED', 'Exploded'],
+                ['CROSS_SECTION', 'Slice'],
+                ['ISOLATED', 'Isolate'],
+              ] as Array<[LatticeInspectMode, string]>
+            ).map(([m, lbl]) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={inspectMode === m}
+                onClick={() => {
+                  labAudio.click();
+                  onChangeInspectMode(m);
+                }}
+                className={`rounded border px-1.5 py-0.5 ${
+                  inspectMode === m
+                    ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                    : 'border-[#272C36] bg-[#14171D] text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
+          <select
+            aria-label="Graphics quality"
+            value={graphicsQuality}
+            onChange={(e) => onChangeGraphicsQuality(e.target.value as GraphicsQuality)}
+            className="rounded border border-[#272C36] bg-[#14171D] px-1.5 py-0.5 text-[9px] text-slate-300"
+          >
+            <option value="LOW">3D: Low</option>
+            <option value="MEDIUM">3D: Med</option>
+            <option value="HIGH">3D: High</option>
+            <option value="ULTRA">3D: Ultra</option>
+          </select>
+        </div>
       </div>
 
         </div>}
@@ -850,6 +935,30 @@ export const StationsDock: React.FC<StationsDockProps> = ({
             <button className="zone w-full" onClick={() => isShor ? onSelectStation('LWE-ERR') : onModeChange('CHALLENGE')}>
               {isShor ? 'Next · Explore noise' : 'Try the challenge'}
             </button>
+
+            <details className="rounded border border-[#272C36] bg-[#0E1116] p-2">
+              <summary className="cursor-pointer font-mono text-[10px] text-slate-400">
+                SIMULATED EVENT TIMELINE ({eventLog.length})
+              </summary>
+              <div className="mt-2 max-h-28 space-y-1 overflow-y-auto font-mono text-[9px]">
+                {eventLog.map((ev, i) => (
+                  <div key={i} className="flex gap-1.5 text-slate-300">
+                    <span className="shrink-0 text-slate-500">{ev.time}</span>
+                    <span
+                      className={
+                        ev.tone === 'warn'
+                          ? 'text-amber-300'
+                          : ev.tone === 'ok'
+                            ? 'text-emerald-300'
+                            : 'text-cyan-200'
+                      }
+                    >
+                      {ev.message}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </details>
           </div>
         )}
 

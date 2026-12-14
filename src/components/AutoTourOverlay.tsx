@@ -1,114 +1,446 @@
-import React from 'react';
-import { Award, CheckCircle2, Pause, Play, SkipForward, Square, Target } from 'lucide-react';
+import React, { useState } from 'react';
+import {
+  Activity,
+  Award,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Grid3X3,
+  Maximize2,
+  Minimize2,
+  Music,
+  Pause,
+  Play,
+  Repeat,
+  RotateCcw,
+  Settings2,
+  ShieldCheck,
+  SlidersHorizontal,
+  Square,
+  Target,
+  Volume2,
+  VolumeX,
+  Waves,
+} from 'lucide-react';
+import {
+  DEMO_DURATION_LABELS,
+  type DemoChapter,
+  type DemoDurationMode,
+} from '../data/demoTimeline';
+import type { VoiceOption } from '../utils/narration';
 
-export interface TourBeat {
-  id: number;
-  title: string;
-  caption: string;
-  durationSec: number;
+function formatTime(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
-export const TOUR_BEATS: TourBeat[] = [
-  {
-    id: 0,
-    title: '01 / 06 · Why Classical GPUs Hit a Wall',
-    caption:
-      'Factoring 2048-bit RSA grows sub-exponentially. Even large GPU clusters stall—yet quantum period-finding turns division into wave interference.',
-    durationSec: 13,
-  },
-  {
-    id: 1,
-    title: '02 / 06 · Superposition & Modular Periodicity',
-    caption:
-      'Zone 01 prepares all 64 states equally, then evaluates f(x) = 2^x mod 21—creating a hidden cycle that repeats every r = 6 steps.',
-    durationSec: 14,
-  },
-  {
-    id: 2,
-    title: '03 / 06 · Wave Cancellation & Shot Recovery',
-    caption:
-      'The Quantum Fourier Transform cancels wrong frequencies to zero and amplifies true harmonics (11, 21, 32, 43, 53). Measuring one peak + continued fractions cracks 21 = 3 × 7.',
-    durationSec: 16,
-  },
-  {
-    id: 3,
-    title: '04 / 06 · Enter 3D Lattices (No Period to Exploit)',
-    caption:
-      'Moving to Zone 02: a 3D lattice grid has no neat periodic cycle for QFT. With clean orthogonal steps (0% skew), finding the nearest grid point is easy.',
-    durationSec: 14,
-  },
-  {
-    id: 4,
-    title: '05 / 06 · Skewed Basis + LWE Noise Trap',
-    caption:
-      'Skewing the public amber basis (100%) and adding LWE noise (0.72) keeps Alice’s green private recovery clean while the red public-basis guess jumps to the wrong neighbor.',
-    durationSec: 16,
-  },
-  {
-    id: 5,
-    title: '06 / 06 · From Intuition to NIST ML-KEM-768',
-    caption:
-      'Scaling this geometric trap up to 768 dimensions gives NIST ML-KEM (Kyber), stopping both classical GPUs and fault-tolerant quantum computers.',
-    durationSec: 11,
-  },
-];
+function getStationIcon(stationId: string) {
+  switch (stationId) {
+    case 'GPU-RIG':
+    case 'RSA-MOD':
+      return <Cpu className="h-4 w-4 text-amber-300" />;
+    case 'QFT-SPEC':
+    case 'PERIOD-R':
+      return <Waves className="h-4 w-4 text-cyan-300" />;
+    case 'BASIS-G':
+    case 'BASIS-B':
+      return <Grid3X3 className="h-4 w-4 text-emerald-300" />;
+    default:
+      return <ShieldCheck className="h-4 w-4 text-emerald-300" />;
+  }
+}
+
+export const ContextualChapterCard: React.FC<{
+  chapter: DemoChapter;
+  totalChapters: number;
+  progressPct: number;
+  liveTelemetry: string;
+}> = ({ chapter, totalChapters, progressPct, liveTelemetry }) => {
+  const toneColors = {
+    cyan: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
+    amber: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
+    red: 'border-red-500/40 bg-red-500/15 text-red-300',
+    emerald: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  }[chapter.statusTone];
+
+  return (
+    <div
+      className="pointer-events-auto absolute left-3 top-14 z-20 w-[330px] max-w-[calc(100vw-24px)] rounded border border-cyan-500/35 bg-[#14171D]/90 p-3.5 shadow-2xl backdrop-blur-sm transition-all duration-300"
+      aria-live="polite"
+    >
+      {/* Animated subtle connector pointer */}
+      <svg
+        className="pointer-events-none absolute -bottom-5 left-10 hidden h-5 w-16 sm:block"
+        viewBox="0 0 64 20"
+      >
+        <path
+          d={chapter.connectorSide === 'left' ? 'M 8 0 L 8 12 L 32 18' : 'M 56 0 L 56 12 L 32 18'}
+          fill="none"
+          stroke="#00d4ff"
+          strokeWidth="1.5"
+          strokeDasharray="3 2"
+        />
+        <circle cx="32" cy="18" r="2.5" fill="#00d4ff" />
+      </svg>
+
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[9px] font-bold tracking-widest text-cyan-400">
+          {chapter.chapterCode}
+        </span>
+        <span className={`rounded border px-1.5 py-0.5 font-mono text-[9px] ${toneColors}`}>
+          {chapter.statusLabel}
+        </span>
+      </div>
+
+      <div className="mt-2 flex items-center gap-2">
+        <div className="rounded border border-[#272C36] bg-[#0E1116] p-1.5">
+          {getStationIcon(chapter.stationId)}
+        </div>
+        <div className="min-w-0">
+          <h3 className="truncate text-xs font-semibold text-white">{chapter.sectionTitle}</h3>
+          <div className="truncate font-mono text-[10px] text-slate-400">
+            Explaining: {chapter.componentName}
+          </div>
+        </div>
+      </div>
+
+      <p className="mt-2 text-[11px] leading-relaxed text-slate-200">{chapter.shortExplanation}</p>
+
+      <div className="mt-2 rounded border border-[#272C36] bg-[#0E1116] px-2.5 py-1.5 font-mono text-[10px]">
+        <div className="flex items-center justify-between text-slate-400">
+          <span className="flex items-center gap-1">
+            <Activity className="h-3 w-3 text-cyan-400" /> SIMULATED TELEMETRY
+          </span>
+          <span>
+            {chapter.index + 1}/{totalChapters} ({Math.round(progressPct)}%)
+          </span>
+        </div>
+        <div className="mt-0.5 truncate text-cyan-200">{liveTelemetry}</div>
+      </div>
+
+      <div className="mt-1.5 font-mono text-[9px] text-slate-400">{chapter.technicalNote}</div>
+    </div>
+  );
+};
 
 export const AutoTourBanner: React.FC<{
-  beatIndex: number;
+  chapter: DemoChapter;
+  chapters: DemoChapter[];
   paused: boolean;
+  speed: number;
+  loop: boolean;
+  durationMode: DemoDurationMode;
+  remainingSec: number;
+  totalSec: number;
+  voiceEnabled: boolean;
+  voiceVolume: number;
+  musicEnabled: boolean;
+  musicVolume: number;
+  voices: VoiceOption[];
+  selectedVoiceURI: string | null;
+  presentationFullscreen: boolean;
+  subtitlesText: string;
   onTogglePause: () => void;
+  onPrev: () => void;
   onNext: () => void;
+  onRestart: () => void;
   onStop: () => void;
-}> = ({ beatIndex, paused, onTogglePause, onNext, onStop }) => {
-  const beat = TOUR_BEATS[beatIndex] ?? TOUR_BEATS[0];
-  const pct = ((beatIndex + 1) / TOUR_BEATS.length) * 100;
+  onChangeSpeed: (s: number) => void;
+  onToggleLoop: () => void;
+  onChangeDurationMode: (d: DemoDurationMode) => void;
+  onToggleVoice: () => void;
+  onChangeVoiceVolume: (v: number) => void;
+  onSelectVoice: (uri: string) => void;
+  onToggleMusic: () => void;
+  onChangeMusicVolume: (v: number) => void;
+  onTogglePresentationFullscreen: () => void;
+}> = ({
+  chapter,
+  chapters,
+  paused,
+  speed,
+  loop,
+  durationMode,
+  remainingSec,
+  totalSec,
+  voiceEnabled,
+  voiceVolume,
+  musicEnabled,
+  musicVolume,
+  voices,
+  selectedVoiceURI,
+  presentationFullscreen,
+  subtitlesText,
+  onTogglePause,
+  onPrev,
+  onNext,
+  onRestart,
+  onStop,
+  onChangeSpeed,
+  onToggleLoop,
+  onChangeDurationMode,
+  onToggleVoice,
+  onChangeVoiceVolume,
+  onSelectVoice,
+  onToggleMusic,
+  onChangeMusicVolume,
+  onTogglePresentationFullscreen,
+}) => {
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const progressPct = totalSec > 0 ? ((totalSec - remainingSec) / totalSec) * 100 : 0;
 
   return (
     <div
       role="region"
-      aria-label="Cinematic Auto-Tour"
-      className="pointer-events-auto absolute bottom-14 left-3 right-3 z-30 mx-auto max-w-2xl rounded border border-cyan-500/40 bg-[#14171D]/95 p-3 shadow-2xl"
+      aria-label="Cinematic Auto Demo Controls"
+      className="pointer-events-auto absolute bottom-12 left-3 right-3 z-30 mx-auto max-w-3xl rounded border border-cyan-500/45 bg-[#14171D]/95 p-3 shadow-2xl backdrop-blur-sm"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] font-semibold tracking-wider text-cyan-300">
-          {beat.title}
-        </span>
-        <div className="flex items-center gap-1.5">
+      {/* Synchronized Subtitles Strip */}
+      <div className="mb-2 rounded border border-[#272C36] bg-[#0E1116] px-3 py-1.5 text-center text-xs leading-snug text-slate-100">
+        {subtitlesText}
+      </div>
+
+      {/* Main Controls Row */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={onPrev}
+            disabled={chapter.index === 0}
+            aria-label="Previous chapter"
+            className="rounded border border-[#272C36] bg-[#1A1E26] p-1.5 text-slate-200 hover:border-cyan-400 disabled:opacity-40"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+          </button>
           <button
             type="button"
             onClick={onTogglePause}
-            aria-label={paused ? 'Resume auto-tour' : 'Pause auto-tour'}
-            className="flex items-center gap-1 rounded border border-[#272C36] bg-[#1A1E26] px-2 py-0.5 font-mono text-[10px] text-slate-200 hover:border-cyan-400"
+            aria-label={paused ? 'Resume demo' : 'Pause demo'}
+            className="flex items-center gap-1 rounded border border-cyan-500/50 bg-cyan-500/20 px-2.5 py-1 font-mono text-[10px] font-semibold text-cyan-200 hover:bg-cyan-500/30"
           >
-            {paused ? <Play className="h-3 w-3 text-cyan-300" /> : <Pause className="h-3 w-3 text-amber-300" />}
+            {paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
             {paused ? 'Resume' : 'Pause'}
           </button>
           <button
             type="button"
             onClick={onNext}
-            aria-label="Next tour step"
-            className="flex items-center gap-1 rounded border border-[#272C36] bg-[#1A1E26] px-2 py-0.5 font-mono text-[10px] text-slate-200 hover:border-cyan-400"
+            aria-label="Next chapter"
+            className="rounded border border-[#272C36] bg-[#1A1E26] p-1.5 text-slate-200 hover:border-cyan-400"
           >
-            <SkipForward className="h-3 w-3" /> Next
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
+            onClick={onRestart}
+            title="Restart demo"
+            aria-label="Restart demo"
+            className="rounded border border-[#272C36] bg-[#1A1E26] p-1.5 text-slate-300 hover:border-cyan-400"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+        </div>
+
+        {/* Remaining time & Speed & Media */}
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+          <span className="rounded border border-[#272C36] bg-[#0E1116] px-2 py-1 text-slate-300">
+            REM {formatTime(remainingSec)}
+          </span>
+
+          <select
+            aria-label="Playback speed"
+            value={speed}
+            onChange={(e) => onChangeSpeed(Number(e.target.value))}
+            className="rounded border border-[#272C36] bg-[#1A1E26] px-1.5 py-1 text-slate-200"
+          >
+            {[0.75, 1, 1.25, 1.5].map((s) => (
+              <option key={s} value={s}>
+                {s}x
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={onToggleVoice}
+            aria-pressed={voiceEnabled}
+            title="Toggle voice narration (V)"
+            className={`flex items-center gap-1 rounded border px-2 py-1 ${
+              voiceEnabled
+                ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
+                : 'border-[#272C36] bg-[#1A1E26] text-slate-400'
+            }`}
+          >
+            {voiceEnabled ? <Volume2 className="h-3 w-3" /> : <VolumeX className="h-3 w-3" />}
+            Voice
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMusic}
+            aria-pressed={musicEnabled}
+            title="Toggle ambient music (M)"
+            className={`flex items-center gap-1 rounded border px-2 py-1 ${
+              musicEnabled
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                : 'border-[#272C36] bg-[#1A1E26] text-slate-400'
+            }`}
+          >
+            <Music className="h-3 w-3" /> Music
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleLoop}
+            aria-pressed={loop}
+            title="Loop demo"
+            className={`rounded border p-1 ${
+              loop
+                ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                : 'border-[#272C36] bg-[#1A1E26] text-slate-400'
+            }`}
+          >
+            <Repeat className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onTogglePresentationFullscreen}
+            aria-pressed={presentationFullscreen}
+            title="Exhibition fullscreen presentation mode (F)"
+            className={`rounded border p-1 ${
+              presentationFullscreen
+                ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                : 'border-[#272C36] bg-[#1A1E26] text-slate-300'
+            }`}
+          >
+            {presentationFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsOpen((v) => !v)}
+            aria-expanded={settingsOpen}
+            title="Demo duration, voice & volume settings"
+            className="rounded border border-[#272C36] bg-[#1A1E26] p-1 text-slate-300 hover:border-cyan-400"
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
             onClick={onStop}
-            aria-label="Exit auto-tour"
-            className="flex items-center gap-1 rounded border border-red-500/40 bg-red-500/10 px-2 py-0.5 font-mono text-[10px] text-red-300 hover:bg-red-500/20"
+            className="flex items-center gap-1 rounded border border-red-500/40 bg-red-500/15 px-2 py-1 text-red-300 hover:bg-red-500/25"
           >
             <Square className="h-2.5 w-2.5" /> Exit
           </button>
         </div>
       </div>
 
-      <p className="mt-1.5 text-xs leading-relaxed text-slate-100">{beat.caption}</p>
+      {/* Expandable Audio / Duration Settings */}
+      {settingsOpen && (
+        <div className="mt-2.5 grid grid-cols-1 gap-2 border-t border-[#272C36] pt-2.5 font-mono text-[10px] sm:grid-cols-3">
+          <div>
+            <div className="mb-1 flex items-center gap-1 text-slate-400">
+              <Settings2 className="h-3 w-3" /> DEMO LENGTH
+            </div>
+            <div className="grid grid-cols-3 gap-1">
+              {(['QUICK', 'STANDARD', 'DETAILED'] as DemoDurationMode[]).map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => onChangeDurationMode(d)}
+                  className={`rounded border py-1 text-[9px] ${
+                    durationMode === d
+                      ? 'border-cyan-400 bg-cyan-500/20 text-white'
+                      : 'border-[#272C36] bg-[#0E1116] text-slate-400'
+                  }`}
+                >
+                  {DEMO_DURATION_LABELS[d].approx}
+                </button>
+              ))}
+            </div>
+          </div>
 
-      <div className="mt-2 h-1 w-full overflow-hidden rounded bg-[#272C36]">
-        <div
-          className="h-full bg-cyan-400 transition-all duration-500"
-          style={{ width: `${pct}%` }}
-        />
+          <div>
+            <div className="mb-1 flex justify-between text-slate-400">
+              <span>VOICE VOLUME</span>
+              <span>{Math.round(voiceVolume * 100)}%</span>
+            </div>
+            <input
+              aria-label="Voice narration volume"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={voiceVolume}
+              onChange={(e) => onChangeVoiceVolume(Number(e.target.value))}
+              className="lab-slider w-full"
+            />
+            {voices.length > 0 && (
+              <select
+                aria-label="Select voice"
+                value={selectedVoiceURI ?? ''}
+                onChange={(e) => onSelectVoice(e.target.value)}
+                className="mt-1.5 w-full rounded border border-[#272C36] bg-[#0E1116] px-1.5 py-0.5 text-[9px] text-slate-200"
+              >
+                <option value="">Default System Voice</option>
+                {voices.slice(0, 12).map((v) => (
+                  <option key={v.voiceURI} value={v.voiceURI}>
+                    {v.name} ({v.lang})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <div>
+            <div className="mb-1 flex justify-between text-slate-400">
+              <span>MUSIC VOLUME (AUTO-DUCKS)</span>
+              <span>{Math.round(musicVolume * 100)}%</span>
+            </div>
+            <input
+              aria-label="Background music volume"
+              type="range"
+              min={0}
+              max={1}
+              step={0.05}
+              value={musicVolume}
+              onChange={(e) => onChangeMusicVolume(Number(e.target.value))}
+              className="lab-slider w-full"
+            />
+            <div className="mt-1.5 text-[9px] text-slate-500">
+              Shortcuts: Space Pause · ←/→ Step · M Music · V Voice · F Fullscreen
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Chapter Progress Bar */}
+      <div className="mt-2 flex items-center gap-1.5">
+        <div className="flex flex-1 gap-1">
+          {chapters.map((c, idx) => (
+            <div
+              key={c.chapterCode}
+              className={`h-1 flex-1 rounded-sm transition-all ${
+                idx < chapter.index
+                  ? 'bg-emerald-400'
+                  : idx === chapter.index
+                    ? 'bg-cyan-400'
+                    : 'bg-[#272C36]'
+              }`}
+            />
+          ))}
+        </div>
+        <span className="font-mono text-[9px] text-slate-400">
+          {Math.min(100, Math.max(0, Math.round(progressPct)))}%
+        </span>
       </div>
     </div>
   );
@@ -143,7 +475,7 @@ export const TourSummaryDialog: React.FC<{
       className="intro rounded-lg border border-cyan-500/40 bg-[#14171D] p-6 text-slate-100 shadow-2xl"
     >
       <div className="flex items-center gap-2 font-mono text-[10px] tracking-widest text-emerald-400">
-        <Award className="h-4 w-4" /> TOUR & LEARNING SUMMARY
+        <Award className="h-4 w-4" /> AUTO DEMO COMPLETE · LEARNING SUMMARY
       </div>
       <h2 id="summary-title" className="mt-2 text-xl font-semibold text-white">
         What You Just Explored in PQC Spatial Lab
@@ -153,15 +485,15 @@ export const TourSummaryDialog: React.FC<{
         <div className="flex items-start gap-2 rounded border border-[#272C36] bg-[#0E1116] p-2.5">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
           <div>
-            <strong>Shor’s QFT Solved RSA-21:</strong> 64-state interference isolated period{' '}
+            <strong>Shor’s QFT Solved RSA-21:</strong> 64-state wave interference isolated period{' '}
             <span className="font-mono text-cyan-300">r = 6</span>, factoring{' '}
-            <span className="font-mono text-emerald-300">21 = 3 × 7</span> where classical GPUs scale poorly at 2048 bits.
+            <span className="font-mono text-emerald-300">21 = 3 × 7</span> via continued fractions.
           </div>
         </div>
         <div className="flex items-start gap-2 rounded border border-[#272C36] bg-[#0E1116] p-2.5">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
           <div>
-            <strong>LWE Noise Protected the 3D Lattice:</strong> Skewed public rounding missed the secret by{' '}
+            <strong>LWE Noise Protected the 3D Lattice:</strong> Skewed public rounding missed by{' '}
             <span className="font-mono text-amber-300">{latticeMissDistance.toFixed(2)} units</span>,
             illustrating the intuition behind NIST <strong>ML-KEM-768</strong>.
           </div>
@@ -198,7 +530,7 @@ export const TourSummaryDialog: React.FC<{
           onClick={onClose}
           className="rounded border border-[#272C36] px-3 py-2.5 text-xs text-slate-400 hover:text-white"
         >
-          Close
+          Restore Previous State
         </button>
       </div>
     </dialog>
