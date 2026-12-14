@@ -1,25 +1,34 @@
-import React from 'react';
-import type { LatticeAnalysis } from '../engine/lattice';
+import React, { useRef, useState } from 'react';
+import type { LatticeAnalysis, Vec3 } from '../engine/lattice';
 import type { ShorSimulationResult } from '../engine/shor';
+import type { InterferenceStage } from './Scene3D';
 
 interface Schematic2DProps {
   shorResult: ShorSimulationResult;
+  interferenceStage: InterferenceStage;
+  measuredK: number | null;
   lattice: LatticeAnalysis;
   showGoodBasis: boolean;
   showBadBasis: boolean;
   noiseLevel: number;
+  onDragTargetOffset: (offset: Vec3) => void;
 }
 
 export const Schematic2D: React.FC<Schematic2DProps> = ({
   shorResult,
+  interferenceStage,
+  measuredK,
   lattice,
   showGoodBasis,
   showBadBasis,
   noiseLevel,
+  onDragTargetOffset,
 }) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [dragging, setDragging] = useState(false);
+
   const maxProb = Math.max(0.05, ...shorResult.qftSpectrum.map((p) => p.probability));
 
-  // 2D projection (X, Y) of the 3D lattice onto SVG coordinate space [0..360] x [0..300]
   const cx = 180;
   const cy = 155;
   const scale = 32;
@@ -34,7 +43,6 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
   const badB1 = proj(lattice.badBasis[0][0], lattice.badBasis[0][1]);
   const badB2 = proj(lattice.badBasis[1][0], lattice.badBasis[1][1]);
 
-  // Deduplicate XY points for clean 2D view
   const xyPoints: Array<{ x: number; y: number }> = [];
   for (let i = -2; i <= 2; i++) {
     for (let j = -2; j <= 2; j++) {
@@ -42,14 +50,26 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
     }
   }
 
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!dragging || !svgRef.current) return;
+    const rect = svgRef.current.getBoundingClientRect();
+    const svgX = ((e.clientX - rect.left) / rect.width) * 360;
+    const svgY = ((e.clientY - rect.top) / rect.height) * 300;
+    const worldX = (svgX - cx) / scale;
+    const worldY = (cy - svgY) / scale;
+    const dx = Math.max(-1.45, Math.min(1.45, worldX - lattice.secretPoint[0]));
+    const dy = Math.max(-1.45, Math.min(1.45, worldY - lattice.secretPoint[1]));
+    onDragTargetOffset([dx, dy, lattice.errorVector[2]]);
+  };
+
   return (
     <div className="grid h-full w-full grid-cols-1 gap-4 overflow-y-auto bg-[#0E1116] px-5 pb-5 pt-16 lg:grid-cols-2">
-      {/* Left CAD Panel: Shor's QFT Interference */}
+      {/* Left CAD Panel: Synchronized 64-State Shor QFT Interference */}
       <div className="flex flex-col rounded border border-[#272C36] bg-[#14171D] p-4">
         <div className="mb-3 flex items-center justify-between border-b border-[#272C36] pb-2">
           <div>
             <div className="font-mono text-[10px] tracking-widest text-cyan-400">
-              CAD SCHEMATIC · ZONE A
+              CAD SCHEMATIC · ZONE A (64 STATES · STAGE 0{interferenceStage})
             </div>
             <h3 className="text-sm font-semibold text-slate-100">
               Shor’s QFT Interference Spectrum (N = {shorResult.N}, a = {shorResult.a})
@@ -61,13 +81,25 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
         </div>
 
         <svg viewBox="0 0 420 220" className="w-full rounded border border-[#272C36] bg-[#0E1116]">
-          {/* Grid */}
           {[45, 90, 135, 180].map((y) => (
             <line key={y} x1="25" y1={y} x2="405" y2={y} stroke="#1f2530" strokeWidth="1" />
           ))}
           {shorResult.qftSpectrum.map((pt, idx) => {
             const x = 30 + (idx / (shorResult.qftSpectrum.length - 1)) * 370;
-            const barH = (pt.probability / maxProb) * 145;
+            let barH = (pt.probability / maxProb) * 145;
+            let fill = pt.isPeak ? '#00D4FF' : '#475569';
+
+            if (interferenceStage === 1) {
+              barH = 42;
+              fill = '#38BDF8';
+            } else if (interferenceStage === 2) {
+              const r = shorResult.truePeriod ?? 4;
+              barH = pt.k % r === 0 ? 110 : 14;
+              fill = pt.k % r === 0 ? '#F59E0B' : '#334155';
+            } else if (interferenceStage === 4 && measuredK === pt.k) {
+              fill = '#10B981';
+            }
+
             return (
               <rect
                 key={pt.k}
@@ -75,7 +107,7 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
                 y={185 - barH}
                 width="4"
                 height={Math.max(2, barH)}
-                fill={pt.isPeak ? '#00D4FF' : '#475569'}
+                fill={fill}
               />
             );
           })}
@@ -83,8 +115,10 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
           <text x="30" y="205" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
             k = 0
           </text>
-          <text x="175" y="205" fill="#00D4FF" fontSize="10" fontFamily="JetBrains Mono">
-            Peaks at s · Q / r
+          <text x="160" y="205" fill="#00D4FF" fontSize="10" fontFamily="JetBrains Mono">
+            {shorResult.peakIndices.length > 0
+              ? `Peaks: ${shorResult.peakIndices.join(', ')}`
+              : 'Uniform / Classical'}
           </text>
           <text x="360" y="205" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
             k = {shorResult.Q - 1}
@@ -107,12 +141,12 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
         </div>
       </div>
 
-      {/* Right CAD Panel: 2D Cross-Section of 3D Lattice */}
+      {/* Right CAD Panel: Draggable 2D Cross-Section of 3D Lattice */}
       <div className="flex flex-col rounded border border-[#272C36] bg-[#14171D] p-4">
         <div className="mb-3 flex items-center justify-between border-b border-[#272C36] pb-2">
           <div>
             <div className="font-mono text-[10px] tracking-widest text-emerald-400">
-              CAD SCHEMATIC · ZONE B (X-Y SLICE)
+              CAD SCHEMATIC · ZONE B (DRAG CYAN POINT)
             </div>
             <h3 className="text-sm font-semibold text-slate-100">
               Lattice Basis Skew & LWE Noise Trap
@@ -125,11 +159,18 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
                 : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-400'
             }`}
           >
-            {lattice.badRecoverySucceeded ? 'ATTACKER SUCCEEDS' : 'QUANTUM-SAFE'}
+            {lattice.badRecoverySucceeded ? 'PUBLIC BASIS RECOVERED' : 'PUBLIC BASIS MISLED'}
           </span>
         </div>
 
-        <svg viewBox="0 0 360 300" className="w-full rounded border border-[#272C36] bg-[#0E1116]">
+        <svg
+          ref={svgRef}
+          viewBox="0 0 360 300"
+          className="w-full cursor-crosshair rounded border border-[#272C36] bg-[#0E1116]"
+          onPointerMove={handleSvgPointerMove}
+          onPointerUp={() => setDragging(false)}
+          onPointerLeave={() => setDragging(false)}
+        >
           <defs>
             <marker id="arrow-good" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
               <path d="M0,0 L6,3 L0,6 Z" fill="#10B981" />
@@ -139,16 +180,13 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
             </marker>
           </defs>
 
-          {/* Lattice grid dots */}
           {xyPoints.map((pt, idx) => {
             const [px, py] = proj(pt.x, pt.y);
             return <circle key={idx} cx={px} cy={py} r="3" fill="#475569" />;
           })}
 
-          {/* Origin */}
           <circle cx={cx} cy={cy} r="5" fill="#F1F5F9" />
 
-          {/* Good Basis Vectors */}
           {showGoodBasis && (
             <g>
               <line x1={cx} y1={cy} x2={goodB1[0]} y2={goodB1[1]} stroke="#10B981" strokeWidth="2.5" markerEnd="url(#arrow-good)" />
@@ -156,7 +194,6 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
             </g>
           )}
 
-          {/* Bad Skewed Basis Vectors */}
           {showBadBasis && (
             <g>
               <line x1={cx} y1={cy} x2={badB1[0]} y2={badB1[1]} stroke="#F59E0B" strokeWidth="2" strokeDasharray="4 2" markerEnd="url(#arrow-bad)" />
@@ -164,7 +201,6 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
             </g>
           )}
 
-          {/* Noise radius around secret */}
           {noiseLevel > 0.01 && (
             <circle
               cx={secX}
@@ -177,10 +213,18 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
             />
           )}
 
-          {/* Secret, Target, and Attacker Guess */}
           <circle cx={secX} cy={secY} r="6" fill="#10B981" />
           <line x1={secX} y1={secY} x2={tgtX} y2={tgtY} stroke="#00D4FF" strokeWidth="2" />
-          <circle cx={tgtX} cy={tgtY} r="4.5" fill="#00D4FF" />
+          <circle
+            cx={tgtX}
+            cy={tgtY}
+            r="7"
+            fill="#00D4FF"
+            stroke="#ffffff"
+            strokeWidth="1.5"
+            className="cursor-grab"
+            onPointerDown={() => setDragging(true)}
+          />
 
           {!lattice.badRecoverySucceeded && (
             <g>
@@ -190,19 +234,8 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
           )}
         </svg>
 
-        <div className="mt-3 flex flex-wrap gap-3 font-mono text-[11px] text-slate-300">
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" /> Secret Vector
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-cyan-400" /> Noisy Ciphertext (t)
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-amber-400" /> Skewed Public Basis
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-red-500" /> Attacker Wrong Snap
-          </span>
+        <div className="mt-2.5 rounded border border-[#272C36] bg-[#0E1116] p-2 font-mono text-[10px] text-slate-400">
+          Educational 3D intuition only: standardized ML-KEM (FIPS 203) operates over 512–1024D module lattices.
         </div>
       </div>
     </div>
