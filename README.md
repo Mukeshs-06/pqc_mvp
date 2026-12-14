@@ -2,30 +2,26 @@
 
 **Track 4: Post-Quantum Cryptography (PQC)** | *Quantum-Learn-A-Thon (`Intrino × SCOPE × TRC × VIT Chennai`)*
 
-An interactive **3D Spatial Digital Twin** that teaches beginners and engineers **why classical Cloud GPUs fail at factoring RSA**, how **Shor’s Algorithm + Quantum Fourier Transform (QFT)** cracks it with wave interference, and why **3D Lattice Geometry + Learning With Errors (LWE / ML-KEM Kyber)** stops even quantum computers cold.
+An interactive **3D Spatial Digital Twin** built with React, TypeScript, Tailwind CSS, and Three.js (`@react-three/fiber`) to teach beginners and engineers **why classical Cloud GPUs stall on RSA-2048**, how **Shor’s QFT + Continued Fractions** solves period-finding via wave interference, and why **high-dimensional Lattice Geometry + LWE Noise (NIST ML-KEM-768)** resists quantum computers.
 
 ---
 
-## Core Educational Thesis (GPU vs. Quantum vs. PQC)
+## Core Educational & Scientific Highlights
 
-1. **The Classical / Cloud GPU Bottleneck:** Factoring large semiprimes ($N = p \times q$) scales sub-exponentially. Even massive GPU clusters stall at **2048-bit RSA** (~300 trillion years).
-2. **How Quantum Solves It (Shor's QFT):** Quantum superposition + QFT interference finds the modular period $r$ of $f(x) = a^x \bmod N$ in polynomial time, extracting factors via $\gcd(a^{r/2} \pm 1, N)$.
-3. **Why 3D Lattices & LWE Resist Quantum Computers:**
-   - **Good (Private) Basis** vs. **Skewed (Public) Basis** linked by an exact unimodular transformation ($\det U = \pm 1$) that generates the *exact same* 3D lattice points.
-   - Adding **LWE error noise** ($\mathbf{t} = \mathbf{v}_{\text{secret}} + \mathbf{e}$) causes attackers using the skewed public basis to snap to wrong neighbors, while the private basis holder recovers cleanly. Scaled to 512–1024 dimensions, this powers **NIST ML-KEM (Kyber)**.
-
----
-
-## Key Features
-
-- **3D Digital Twin Facility (`React Three Fiber` + `Three.js`):** Clean architectural lab environment with Zone A (Cloud GPU Rig, Modular Ring, 3D QFT Interference Spectrum) and Zone B (125-point 3D Lattice, Good/Skewed basis vectors, LWE noise sphere, and live attacker miss vector).
-- **Intrino-Inspired `Stations` Inspector Dock:** 8 clickable subsystem tiles (`RSA-MOD`, `GPU-RIG`, `QFT-SPEC`, `PERIOD-R`, `BASIS-G`, `BASIS-B`, `LWE-ERR`, `KYBER-KEM`) with live status dots and smooth 3D camera fly-tos.
-- **3 Interactive Learning Modes:**
-  - `01 · BRIEFING`: 5-card interactive presentation with keyboard `←`/`→` navigation, live 3D camera fly-tos, *"Show Math"* toggles, and quick concept-check quizzes.
-  - `02 · LAB`: Full parameter sandbox (Shor $N$ & base $a$, Cloud GPU vs. Quantum scaling table, Basis Skewness, LWE Noise magnitude/angle, and Toy Kyber algebraic readout).
-  - `03 · CHALLENGE`: Two hands-on missions—crack $N = 35$ with Shor's QFT, then tune skewness + LWE noise to defeat attackers without breaking Alice's decryption.
-- **`3D TWIN` ↔ `2D CAD` Toggle + Lab Glossary (`MANUAL`) + Optional Web Audio Feedback.**
-- **Companion Kaggle Notebook:** [`notebooks/pqc_spatial_simulation.ipynb`](notebooks/pqc_spatial_simulation.ipynb)
+1. **64-State QFT Interference & True Shot Recovery (`src/engine/shor.ts`):**
+   - Renders **all 64 computational basis states** via WebGL `InstancedMesh` (no subsampled missing peaks).
+   - **4-Stage Playback:** `01 Superposition` $\rightarrow$ `02 Periodicity` $\rightarrow$ `03 QFT Interference` $\rightarrow$ `04 Measurement Sampling + Continued Fractions`.
+   - Separates live browser toy simulations ($N \le 55$) from asymptotic complexity and published projections (*Gidney & Ekerå 2021*, *NIST FIPS 203*).
+2. **Draggable 3D Lattice & LWE Noise Trap (`src/engine/lattice.ts`):**
+   - Renders 125 instanced 3D lattice points shared identically by an orthogonal private basis and a unimodular skewed public basis ($\det U = \pm 1$).
+   - **Direct 3D/2D Manipulation:** Drag the cyan target point directly in space to see private recovery vs. skewed public rounding failure in real time.
+   - *Educational Scope Note:* 3D lattices illustrate geometric intuition; standardized **ML-KEM-768** secures real traffic in 768-dimensional module lattices.
+3. **Pedagogy, Challenges & Accessibility:**
+   - **30-Second Onboarding Hook** + **Beginner / Engineer** explanation toggle.
+   - **Gated 2-Stage Breach Challenge:** Prevents auto-completion by starting in unsolved states, unlocking Mission 02 after Mission 01 passes, and validating explicit submissions.
+   - **Resilience:** Lazy-loaded 3D scene (`React.lazy`), automatic WebGL `ErrorBoundary` fallback to `2D CAD`, `prefers-reduced-motion` support, camera reset, and fullscreen presentation mode.
+4. **Reproducible Companion Notebook (`notebooks/pqc_spatial_simulation.ipynb`):**
+   - Runs **1,024-shot QFT sampling**, continued-fractions period recovery, **Monte Carlo** noise sensitivity across 50 random 3D directions, and a **Basis Skewness vs. LWE Noise Heatmap**.
 
 ---
 
@@ -33,34 +29,7 @@ An interactive **3D Spatial Digital Twin** that teaches beginners and engineers 
 
 ```bash
 npm install
-npm test
+npm test      # 11 unit tests covering Shor QFT, continued fractions, and 3D LWE edge cases
+npm run build # TypeScript strict check + Vite production bundle
 npm run dev
-```
-
-Build for production:
-
-```bash
-npm run build
-```
-
----
-
-## Architecture
-
-```
-src/
-├── engine/
-│   ├── shor.ts          # Exact modular exponentiation, order-finding, QFT probability spectrum, GCD factoring
-│   ├── lattice.ts       # 3D lattice generation, unimodular skewed basis, Babai rounding, Toy Kyber LWE
-│   └── pqc.test.ts      # Vitest unit tests verifying QFT normalization, factoring, & LWE trap behavior
-├── data/
-│   └── curriculum.ts    # Stations metadata, 5 Guided Briefing Cards, Lab Presets, 8-term Glossary
-├── components/
-│   ├── Scene3D.tsx      # Procedural Three.js / R3F Digital Twin with smooth camera fly-tos
-│   ├── Schematic2D.tsx  # Crisp 2D SVG CAD schematic projection
-│   ├── StationsDock.tsx # Right-side Stations grid + interactive controls + GPU scaling benchmark
-│   ├── BreachChallenge.tsx # Interactive 2-stage security mission
-│   └── LabManualModal.tsx  # Beginner + technical glossary modal
-└── utils/
-    └── audio.ts         # Optional Web Audio API tactile lab clicks
 ```

@@ -3,33 +3,43 @@ import {
   ChevronLeft,
   ChevronRight,
   Cpu,
+  Dices,
   Eye,
   EyeOff,
+  Info,
+  Pause,
   Play,
+  RotateCcw,
   ShieldAlert,
   ShieldCheck,
   Sigma,
+  StepForward,
 } from 'lucide-react';
 import {
   BRIEFING_CARDS,
   LAB_PRESETS,
   STATIONS,
+  type AudienceLevel,
   type CameraFocus,
   type StationId,
 } from '../data/curriculum';
 import {
   SCALING_BENCHMARKS,
   SHOR_PRESETS,
+  type ShorShotResult,
   type ShorSimulationResult,
 } from '../engine/shor';
 import { computeToyKyberLWE, type LatticeAnalysis } from '../engine/lattice';
 import { BreachChallenge } from './BreachChallenge';
 import { labAudio } from '../utils/audio';
+import type { InterferenceStage } from './Scene3D';
 
 export type AppMode = 'BRIEFING' | 'LAB' | 'CHALLENGE';
 
 interface StationsDockProps {
   mode: AppMode;
+  audience: AudienceLevel;
+  onChangeAudience: (a: AudienceLevel) => void;
   selectedStation: StationId;
   onSelectStation: (id: StationId) => void;
   briefingStep: number;
@@ -38,11 +48,19 @@ interface StationsDockProps {
   shorBase: number;
   shorResult: ShorSimulationResult;
   onChangeShor: (N: number, a: number, focus?: CameraFocus) => void;
+  interferenceStage: InterferenceStage;
+  onChangeInterferenceStage: (stage: InterferenceStage) => void;
+  isPlayingInterference: boolean;
+  onTogglePlayInterference: () => void;
+  lastShot: ShorShotResult | null;
+  onSampleShot: () => void;
   skewness: number;
   noiseLevel: number;
   noiseSeed: number;
+  hasCustomDrag: boolean;
   lattice: LatticeAnalysis;
   onChangeLattice: (skewness: number, noiseLevel: number, noiseSeed?: number, focus?: CameraFocus) => void;
+  onResetCustomDrag: () => void;
   showGoodBasis: boolean;
   showBadBasis: boolean;
   onToggleGoodBasis: () => void;
@@ -50,8 +68,17 @@ interface StationsDockProps {
   onApplyPreset: (presetId: string) => void;
 }
 
+const STAGE_LABELS: Record<InterferenceStage, string> = {
+  1: '01 · Superposition (64 Uniform States)',
+  2: '02 · Periodicity (Modular Cycle)',
+  3: '03 · QFT Wave Interference',
+  4: '04 · Measurement & Continued Fractions',
+};
+
 export const StationsDock: React.FC<StationsDockProps> = ({
   mode,
+  audience,
+  onChangeAudience,
   selectedStation,
   onSelectStation,
   briefingStep,
@@ -60,11 +87,19 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   shorBase,
   shorResult,
   onChangeShor,
+  interferenceStage,
+  onChangeInterferenceStage,
+  isPlayingInterference,
+  onTogglePlayInterference,
+  lastShot,
+  onSampleShot,
   skewness,
   noiseLevel,
   noiseSeed,
+  hasCustomDrag,
   lattice,
   onChangeLattice,
+  onResetCustomDrag,
   showGoodBasis,
   showBadBasis,
   onToggleGoodBasis,
@@ -112,9 +147,13 @@ export const StationsDock: React.FC<StationsDockProps> = ({
     switch (currentCard.step) {
       case 1:
         onChangeShor(21, 2, 'SHOR_ZONE');
+        onChangeInterferenceStage(3);
         break;
       case 2:
-        onChangeShor(15, 7, 'SHOR_ZONE');
+        onChangeShor(21, 2, 'SHOR_ZONE');
+        onChangeInterferenceStage(1);
+        if (!isPlayingInterference) onTogglePlayInterference();
+        onSampleShot();
         break;
       case 3:
         onChangeLattice(0, 0.2, noiseSeed, 'LATTICE_ZONE');
@@ -132,25 +171,27 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   const latticeGroup = STATIONS.filter((s) => s.group === '3D SPATIAL LATTICE (PQC)');
 
   return (
-    <aside className="flex min-h-0 w-full flex-1 flex-col border-t border-[#272C36] bg-[#14171D] lg:h-full lg:w-[435px] lg:flex-none lg:border-l lg:border-t-0">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-t border-[#272C36] bg-[#14171D] lg:h-full lg:w-[440px] lg:flex-none lg:border-l lg:border-t-0">
       {/* Top Intrino-style Stations Grid */}
       <div className="border-b border-[#272C36] p-3.5">
-        <div className="mb-2.5 flex items-center justify-between">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
           <h2 className="text-xs font-semibold tracking-wide text-slate-100">Stations</h2>
-          <div className="flex items-center gap-2.5 font-mono text-[10px] text-slate-400">
-            <span className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> Skew/Warn
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Secure
-            </span>
-            <span className="flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-red-500" /> Broken
-            </span>
+          <div className="flex items-center gap-1 rounded border border-[#272C36] bg-[#0E1116] p-0.5 font-mono text-[9px]">
+            {(['BEGINNER', 'ENGINEER'] as AudienceLevel[]).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => onChangeAudience(lvl)}
+                className={`rounded px-1.5 py-0.5 transition ${
+                  audience === lvl ? 'bg-cyan-500/20 text-cyan-300' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {lvl}
+              </button>
+            ))}
           </div>
         </div>
 
-        {/* Group 1 */}
         <div className="mb-1.5 font-mono text-[9px] tracking-widest text-slate-400">
           QUANTUM SHOR · RSA vs CLOUD GPU
         </div>
@@ -189,7 +230,6 @@ export const StationsDock: React.FC<StationsDockProps> = ({
           })}
         </div>
 
-        {/* Group 2 */}
         <div className="mb-1.5 font-mono text-[9px] tracking-widest text-slate-400">
           3D SPATIAL LATTICE · LWE & KYBER
         </div>
@@ -237,8 +277,10 @@ export const StationsDock: React.FC<StationsDockProps> = ({
           </span>
           <span className="font-mono text-[10px] text-slate-400">{stationMeta.name}</span>
         </div>
-        <p className="mt-1 text-[11px] leading-snug text-slate-300">{stationMeta.plainSummary}</p>
-        {stationMeta.formula && (
+        <p className="mt-1 text-[11px] leading-snug text-slate-300">
+          {audience === 'BEGINNER' ? stationMeta.beginnerSummary : stationMeta.engineerSummary}
+        </p>
+        {audience === 'ENGINEER' && stationMeta.formula && (
           <div className="mt-1.5 rounded border border-[#272C36] bg-[#14171D] px-2 py-1 font-mono text-[10px] text-slate-200">
             {stationMeta.formula}
           </div>
@@ -264,12 +306,12 @@ export const StationsDock: React.FC<StationsDockProps> = ({
               </div>
 
               <p className="mt-2.5 text-xs leading-relaxed text-slate-200">
-                {currentCard.plainText}
+                {audience === 'BEGINNER' ? currentCard.beginnerText : currentCard.engineerText}
               </p>
 
               <div className="mt-2.5 rounded border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-100">
                 <span className="font-mono text-[10px] font-bold tracking-wider text-amber-300">
-                  GPU vs. QUANTUM REALITY:{' '}
+                  GPU vs. QUANTUM:{' '}
                 </span>
                 {currentCard.whyGpuFails}
               </div>
@@ -287,7 +329,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                   onClick={() => setShowMath((v) => !v)}
                   className="flex items-center gap-1 rounded border border-[#272C36] bg-[#181C24] px-2.5 py-2 font-mono text-[10px] text-slate-300 hover:border-slate-500"
                 >
-                  <Sigma className="h-3 w-3" /> {showMath ? 'HIDE MATH' : 'MATH'}
+                  <Sigma className="h-3 w-3" /> {showMath ? 'HIDE' : 'MATH'}
                 </button>
               </div>
 
@@ -298,14 +340,12 @@ export const StationsDock: React.FC<StationsDockProps> = ({
               )}
             </div>
 
-            {/* Interactive Prediction Check inside Card */}
+            {/* Concept Check */}
             <div className="rounded border border-[#272C36] bg-[#0E1116] p-3">
               <div className="font-mono text-[10px] tracking-widest text-emerald-400">
                 QUICK CONCEPT CHECK
               </div>
-              <p className="mt-1 text-xs font-medium text-slate-100">
-                {currentCard.quizQuestion}
-              </p>
+              <p className="mt-1 text-xs font-medium text-slate-100">{currentCard.quizQuestion}</p>
               <div className="mt-2 space-y-1.5">
                 {currentCard.quizOptions.map((opt, idx) => {
                   const chosen = selectedQuizAnswer === idx;
@@ -400,18 +440,18 @@ export const StationsDock: React.FC<StationsDockProps> = ({
               </div>
             </div>
 
-            {/* Section 1: Shor's QFT Controls */}
+            {/* Section 1: Shor's QFT + 4-Stage Interference + Measurement Shot */}
             <div className="rounded border border-[#272C36] bg-[#0E1116] p-3">
               <div className="mb-2 flex items-center justify-between">
                 <span className="font-mono text-[10px] font-semibold tracking-wider text-cyan-400">
-                  ZONE A · SHOR’S QFT PERIOD FINDER
+                  ZONE A · SHOR’S QFT & SHOT SAMPLER
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowBenchmark((v) => !v)}
                   className="flex items-center gap-1 font-mono text-[10px] text-amber-300 hover:underline"
                 >
-                  <Cpu className="h-3 w-3" /> {showBenchmark ? 'HIDE GPU DATA' : 'GPU BENCHMARK'}
+                  <Cpu className="h-3 w-3" /> {showBenchmark ? 'HIDE BENCHMARK' : 'GPU BENCHMARK'}
                 </button>
               </div>
 
@@ -456,40 +496,96 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 ))}
               </div>
 
-              <div className="mt-2.5 grid grid-cols-2 gap-2 font-mono text-xs">
-                <div className="rounded border border-[#272C36] bg-[#14171D] p-2">
-                  <div className="text-[9px] text-slate-400">QFT PERIOD r</div>
-                  <div className="text-sm font-bold text-cyan-400">
-                    {shorResult.truePeriod ?? '—'}
+              {/* 4-Stage Quantum Interference Playback */}
+              <div className="mt-3 rounded border border-[#272C36] bg-[#14171D] p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] text-cyan-300">
+                    {STAGE_LABELS[interferenceStage]}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={onTogglePlayInterference}
+                      title="Play / Pause 4-Stage Interference"
+                      className="rounded border border-[#272C36] bg-[#0E1116] p-1 text-slate-200 hover:border-cyan-400"
+                    >
+                      {isPlayingInterference ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChangeInterferenceStage(((interferenceStage % 4) + 1) as InterferenceStage)
+                      }
+                      title="Next Stage"
+                      className="rounded border border-[#272C36] bg-[#0E1116] p-1 text-slate-200 hover:border-cyan-400"
+                    >
+                      <StepForward className="h-3 w-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeInterferenceStage(1)}
+                      title="Replay from Stage 1"
+                      className="rounded border border-[#272C36] bg-[#0E1116] p-1 text-slate-200 hover:border-cyan-400"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                    </button>
                   </div>
                 </div>
-                <div className="rounded border border-[#272C36] bg-[#14171D] p-2">
-                  <div className="text-[9px] text-slate-400">RSA FACTORS</div>
-                  <div className="text-sm font-bold text-emerald-400">
-                    {shorResult.factors
-                      ? `${shorResult.factors[0]} × ${shorResult.factors[1]}`
-                      : 'Odd / Trivial'}
-                  </div>
+                <div className="mt-2 grid grid-cols-4 gap-1">
+                  {([1, 2, 3, 4] as InterferenceStage[]).map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => onChangeInterferenceStage(st)}
+                      className={`rounded py-0.5 font-mono text-[9px] transition ${
+                        interferenceStage === st
+                          ? 'bg-cyan-500/25 text-cyan-200 ring-1 ring-cyan-400/50'
+                          : 'bg-[#0E1116] text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      STAGE 0{st}
+                    </button>
+                  ))}
                 </div>
+              </div>
+
+              {/* Sample Quantum Shot -> Continued Fractions */}
+              <div className="mt-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    labAudio.pulseSuccess();
+                    onSampleShot();
+                  }}
+                  className="flex w-full items-center justify-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/15 py-1.5 font-mono text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/25"
+                >
+                  <Dices className="h-3.5 w-3.5" /> MEASURE 1 QUBIT SHOT (CONTINUED FRACTIONS)
+                </button>
+                {lastShot && (
+                  <div className="mt-2 rounded border border-[#272C36] bg-[#14171D] p-2 font-mono text-[10px] leading-relaxed text-slate-200">
+                    {lastShot.explanation}
+                  </div>
+                )}
               </div>
 
               {showBenchmark && (
                 <div className="mt-2.5 space-y-1.5 border-t border-[#272C36] pt-2.5">
                   <div className="font-mono text-[10px] text-slate-400">
-                    CLOUD GPU CLUSTER vs. QUANTUM SCALING
+                    VERIFIED COMPLEXITY & PUBLISHED PROJECTIONS
                   </div>
                   {SCALING_BENCHMARKS.map((row) => (
                     <div
-                      key={row.label}
+                      key={row.scheme}
                       className="rounded border border-[#272C36] bg-[#14171D] p-2 font-mono text-[10px]"
                     >
-                      <div className="flex justify-between text-slate-200">
-                        <span>{row.label}</span>
-                        <span className="text-amber-300">GPU: {row.gpuTime}</span>
+                      <div className="flex justify-between text-slate-100">
+                        <span className="font-semibold">{row.scheme}</span>
+                        <span className="text-amber-300">{row.parameterNote}</span>
                       </div>
-                      <div className="mt-0.5 flex justify-between text-slate-400">
-                        <span>{row.status}</span>
-                        <span className="text-cyan-300">QPU: {row.quantumTime}</span>
+                      <div className="mt-1 text-slate-300">{row.publishedProjection}</div>
+                      <div className="mt-1 flex justify-between text-[9px] text-slate-400">
+                        <span>{row.classicalComplexity}</span>
+                        <span>{row.sourceNote}</span>
                       </div>
                     </div>
                   ))}
@@ -505,14 +601,33 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 </span>
                 {lattice.badRecoverySucceeded ? (
                   <span className="flex items-center gap-1 font-mono text-[10px] text-red-400">
-                    <ShieldAlert className="h-3.5 w-3.5" /> EXPOSED
+                    <ShieldAlert className="h-3.5 w-3.5" /> PUBLIC RECOVERED
                   </span>
                 ) : (
                   <span className="flex items-center gap-1 font-mono text-[10px] text-emerald-400">
-                    <ShieldCheck className="h-3.5 w-3.5" /> QUANTUM-SAFE
+                    <ShieldCheck className="h-3.5 w-3.5" /> PUBLIC MISLED
                   </span>
                 )}
               </div>
+
+              <div className="mb-2.5 flex items-start gap-1.5 rounded border border-[#272C36] bg-[#14171D] p-2 text-[10px] leading-snug text-slate-300">
+                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                <span>
+                  Drag the <strong>cyan target point</strong> directly in 3D/2D! Note: this 3D grid
+                  builds spatial intuition; real <strong>ML-KEM-768</strong> secures data in 768D
+                  module lattices.
+                </span>
+              </div>
+
+              {hasCustomDrag && (
+                <button
+                  type="button"
+                  onClick={onResetCustomDrag}
+                  className="mb-2.5 flex w-full items-center justify-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 py-1 font-mono text-[10px] text-cyan-300"
+                >
+                  <RotateCcw className="h-3 w-3" /> SNAP TARGET BACK TO SLIDER VECTOR
+                </button>
+              )}
 
               <div className="space-y-3">
                 <div>
@@ -570,7 +685,6 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 </div>
               </div>
 
-              {/* Basis Layer Toggles */}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -598,7 +712,6 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 </button>
               </div>
 
-              {/* Orthogonality Defect & Toy Kyber LWE Equation */}
               <div className="mt-3 grid grid-cols-2 gap-2 font-mono text-[11px]">
                 <div className="rounded border border-[#272C36] bg-[#14171D] p-2">
                   <div className="text-[9px] text-slate-400">GOOD DEFECT δ(B)</div>
@@ -615,18 +728,14 @@ export const StationsDock: React.FC<StationsDockProps> = ({
               </div>
 
               <div className="mt-2.5 rounded border border-[#272C36] bg-[#14171D] p-2.5 font-mono text-[10px]">
-                <div className="text-slate-400">ML-KEM / KYBER ALGEBRAIC VIEW (mod {kyberDemo.q})</div>
+                <div className="text-slate-400">TOY LWE ANALOGY (mod {kyberDemo.q})</div>
                 <div className="mt-1 text-slate-200">
-                  b = A·s + e = [{kyberDemo.publicB[0]}, {kyberDemo.publicB[1]}] (noise e = [
+                  b = A·s + e = [{kyberDemo.publicB[0]}, {kyberDemo.publicB[1]}] (e = [
                   {kyberDemo.errorE[0]}, {kyberDemo.errorE[1]}])
                 </div>
                 <div className="mt-1 text-slate-400">
-                  Attacker distance from secret:{' '}
-                  <span
-                    className={
-                      lattice.badRecoverySucceeded ? 'text-red-400' : 'text-emerald-400'
-                    }
-                  >
+                  Public-basis miss distance:{' '}
+                  <span className={lattice.badRecoverySucceeded ? 'text-red-400' : 'text-emerald-400'}>
                     {lattice.badRecoveryErrorDistance.toFixed(2)} units
                   </span>
                 </div>
