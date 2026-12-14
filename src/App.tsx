@@ -2,6 +2,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'reac
 import {
   BookOpen,
   Box,
+  Film,
   Grid2X2,
   Maximize2,
   Minimize2,
@@ -24,6 +25,11 @@ import { Schematic2D } from './components/Schematic2D';
 import { StationsDock, type AppMode } from './components/StationsDock';
 import { LabManualModal } from './components/LabManualModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import {
+  AutoTourBanner,
+  TOUR_BEATS,
+  TourSummaryDialog,
+} from './components/AutoTourOverlay';
 import { labAudio } from './utils/audio';
 
 const LazyScene3D = React.lazy(() => import('./components/Scene3D'));
@@ -54,6 +60,14 @@ export function App() {
 
   const [manualOpen, setManualOpen] = useState(false);
   const [audioOn, setAudioOn] = useState(false);
+
+  // Interactive progress + 90-second Cinematic Auto-Tour state
+  const [visitedLessons, setVisitedLessons] = useState<number[]>([0]);
+  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
+  const [tourActive, setTourActive] = useState(false);
+  const [tourPaused, setTourPaused] = useState(false);
+  const [tourBeat, setTourBeat] = useState(0);
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   const reducedMotion = useMemo(
     () =>
@@ -100,6 +114,7 @@ export function App() {
         setShowBadBasis(true);
       }
       setBriefingStep(clamped);
+      setVisitedLessons((prev) => (prev.includes(clamped) ? prev : [...prev, clamped]));
       const card = BRIEFING_CARDS[clamped];
       setSelectedStation(card.station);
       flyTo(card.focus);
@@ -107,6 +122,86 @@ export function App() {
     },
     [flyTo]
   );
+
+  const applyTourBeat = useCallback(
+    (beatIdx: number) => {
+      setTourBeat(beatIdx);
+      setIsPlayingInterference(false);
+      switch (beatIdx) {
+        case 0:
+          setMode('BRIEFING');
+          setBriefingStep(0);
+          setSelectedStation('GPU-RIG');
+          setShorN(21);
+          setShorBase(2);
+          setInterferenceStage(3);
+          flyTo('OVERVIEW');
+          break;
+        case 1:
+          setShorN(21);
+          setShorBase(2);
+          setSelectedStation('QFT-SPEC');
+          setLastShot(null);
+          setInterferenceStage(2);
+          flyTo('SHOR_ZONE');
+          break;
+        case 2: {
+          setSelectedStation('PERIOD-R');
+          setInterferenceStage(3);
+          const sim = runShorSimulation(21, 2, 64);
+          const peakCum = sim.qftSpectrum.slice(0, 11).reduce((s, p) => s + p.probability, 0);
+          setLastShot(sampleQftShot(sim, peakCum + 0.01));
+          setInterferenceStage(4);
+          flyTo('SHOR_ZONE');
+          break;
+        }
+        case 3:
+          setCustomTargetOffset(null);
+          setSkewness(0);
+          setNoiseLevel(0.25);
+          setSelectedStation('BASIS-G');
+          flyTo('LATTICE_ZONE');
+          break;
+        case 4:
+          setCustomTargetOffset(null);
+          setSkewness(100);
+          setNoiseLevel(0.72);
+          setSelectedStation('LWE-ERR');
+          flyTo('NOISE_CLOSEUP');
+          break;
+        case 5:
+          setSelectedStation('KYBER-KEM');
+          flyTo('OVERVIEW');
+          break;
+      }
+    },
+    [flyTo]
+  );
+
+  const startAutoTour = useCallback(() => {
+    setShowOnboarding(false);
+    setSummaryOpen(false);
+    setViewType('3D');
+    setTourPaused(false);
+    setTourActive(true);
+    applyTourBeat(0);
+    labAudio.pulseSuccess();
+  }, [applyTourBeat]);
+
+  useEffect(() => {
+    if (!tourActive || tourPaused || manualOpen) return;
+    const beat = TOUR_BEATS[tourBeat];
+    const timer = window.setTimeout(() => {
+      if (tourBeat >= TOUR_BEATS.length - 1) {
+        setTourActive(false);
+        setSummaryOpen(true);
+        labAudio.pulseSuccess();
+      } else {
+        applyTourBeat(tourBeat + 1);
+      }
+    }, (beat?.durationSec ?? 12) * 1000);
+    return () => window.clearTimeout(timer);
+  }, [tourActive, tourPaused, tourBeat, manualOpen, applyTourBeat]);
 
   useEffect(() => {
     if (!isPlayingInterference || manualOpen) return;
@@ -221,7 +316,7 @@ export function App() {
                 showGoodBasis={showGoodBasis}
                 showBadBasis={showBadBasis}
                 noiseLevel={customTargetOffset ? norm3(customTargetOffset) : noiseLevel}
-                hideHtmlOverlays={manualOpen || showOnboarding}
+                hideHtmlOverlays={manualOpen || showOnboarding || summaryOpen}
                 reducedMotion={reducedMotion}
                 onDragTargetOffset={(offset) => {
                   setCustomTargetOffset(offset);
@@ -244,6 +339,9 @@ export function App() {
             <p className="my-4 text-sm text-slate-300">Use Next or the arrow keys to move through the guide. Open the glossary anytime for unfamiliar terms.</p>
             <div className="flex flex-wrap gap-3">
               <button className="rounded bg-cyan-300 px-4 py-3 font-semibold text-slate-950" onClick={() => changeMode('BRIEFING')}>Start guided tour</button>
+              <button className="flex items-center gap-1.5 rounded border border-cyan-500/50 bg-cyan-500/15 px-4 py-3 text-cyan-200 hover:bg-cyan-500/25" onClick={startAutoTour}>
+                <Film className="h-4 w-4" /> 90s Auto-Tour
+              </button>
               <button className="rounded border border-slate-500 px-4 py-3" onClick={() => changeMode('LAB')}>Explore the lab</button>
             </div>
           </dialog>
@@ -274,6 +372,19 @@ export function App() {
                 {['Guide', 'Lab', 'Challenge'][idx]}
               </button>
             ))}
+            <span className="h-3 w-[1px] bg-[#272C36]" />
+            <button
+              type="button"
+              onClick={() => (tourActive ? setTourActive(false) : startAutoTour())}
+              aria-pressed={tourActive}
+              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide transition ${
+                tourActive
+                  ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
+                  : 'text-amber-300 hover:bg-amber-500/10'
+              }`}
+            >
+              <Film className="h-3 w-3" /> {tourActive ? 'Tour On' : 'Auto-Tour'}
+            </button>
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5 rounded border border-[#272C36] bg-[#14171D]/95 px-2 py-1 shadow-lg">
@@ -325,6 +436,24 @@ export function App() {
             </button>
           </div>
         </div>
+
+        {/* Cinematic Auto-Tour Subtitle & Progress Bar */}
+        {tourActive && (
+          <AutoTourBanner
+            beatIndex={tourBeat}
+            paused={tourPaused}
+            onTogglePause={() => setTourPaused((p) => !p)}
+            onNext={() => {
+              if (tourBeat >= TOUR_BEATS.length - 1) {
+                setTourActive(false);
+                setSummaryOpen(true);
+              } else {
+                applyTourBeat(tourBeat + 1);
+              }
+            }}
+            onStop={() => setTourActive(false)}
+          />
+        )}
 
         {/* Bottom-Left Camera Jump Bar + Reset Camera (3D Mode) */}
         {viewType === '3D' && (
@@ -423,9 +552,33 @@ export function App() {
         onToggleGoodBasis={() => setShowGoodBasis((v) => !v)}
         onToggleBadBasis={() => setShowBadBasis((v) => !v)}
         onApplyPreset={handleApplyPreset}
+        visitedLessons={visitedLessons}
+        quizAnswers={quizAnswers}
+        onSelectQuizAnswer={(step, optIdx) =>
+          setQuizAnswers((prev) => ({ ...prev, [step]: optIdx }))
+        }
+        onOpenSummary={() => setSummaryOpen(true)}
       />
 
       <LabManualModal open={manualOpen} onClose={() => setManualOpen(false)} />
+      <TourSummaryDialog
+        open={summaryOpen}
+        visitedCount={visitedLessons.length}
+        quizCorrectCount={BRIEFING_CARDS.reduce(
+          (sum, c) => (quizAnswers[c.step] === c.correctIndex ? sum + 1 : sum),
+          0
+        )}
+        latticeMissDistance={lattice.badRecoveryErrorDistance}
+        onClose={() => setSummaryOpen(false)}
+        onGoToChallenge={() => {
+          setSummaryOpen(false);
+          changeMode('CHALLENGE');
+        }}
+        onGoToLab={() => {
+          setSummaryOpen(false);
+          changeMode('LAB');
+        }}
+      />
     </div>
   );
 }

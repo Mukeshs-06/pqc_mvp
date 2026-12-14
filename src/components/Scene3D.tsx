@@ -293,6 +293,7 @@ function InstancedQftBars({
   reducedMotion?: boolean;
 }) {
   const meshRef = useRef<THREE.InstancedMesh | null>(null);
+  const phaseWaveRef = useRef<THREE.InstancedMesh | null>(null);
   const currentHeights = useRef<Float32Array>(new Float32Array(64).fill(0.4));
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const colorObj = useMemo(() => new THREE.Color(), []);
@@ -305,29 +306,36 @@ function InstancedQftBars({
     for (let k = 0; k < Q; k++) {
       const pt = shorResult.qftSpectrum[k];
       if (interferenceStage === 1) {
-        // Stage 1: Uniform superposition 1/Q
         arr[k] = 0.75;
       } else if (interferenceStage === 2) {
-        // Stage 2: Periodicity in modular sequence f(x) = a^x mod N
         const r = shorResult.truePeriod ?? 4;
         arr[k] = k % r === 0 ? 1.85 : 0.22;
       } else {
-        // Stage 3 & 4: Full 64-state QFT wave interference
         arr[k] = Math.max(0.06, (pt.probability / maxProb) * 2.55);
       }
     }
     return arr;
   }, [shorResult, interferenceStage]);
 
-  useFrame((_, delta) => {
+  useFrame(({ clock }, delta) => {
     const mesh = meshRef.current;
+    const wave = phaseWaveRef.current;
     if (!mesh) return;
     const Q = shorResult.qftSpectrum.length;
     const speed = reducedMotion ? 1 : 1 - Math.exp(-8 * delta);
+    const t = clock.getElapsedTime();
 
     for (let k = 0; k < Q; k++) {
+      const pt = shorResult.qftSpectrum[k];
       const prev = currentHeights.current[k];
-      const next = prev + (targetHeights[k] - prev) * speed;
+      // Animate destructive phase ripple on non-peak bars during Stage 3 interference
+      const waveCancellationOffset =
+        !reducedMotion && interferenceStage === 3 && !pt.isPeak && k > 0
+          ? Math.abs(Math.sin(t * 4.5 + k * 0.75)) * 0.12
+          : 0;
+
+      const targetH = targetHeights[k] + waveCancellationOffset;
+      const next = prev + (targetH - prev) * speed;
       currentHeights.current[k] = next;
 
       const x = -2.42 + (k / (Q - 1)) * 4.84;
@@ -336,7 +344,6 @@ function InstancedQftBars({
       dummy.updateMatrix();
       mesh.setMatrixAt(k, dummy.matrix);
 
-      const pt = shorResult.qftSpectrum[k];
       if (interferenceStage === 1) {
         colorObj.set('#38bdf8');
       } else if (interferenceStage === 2) {
@@ -352,17 +359,46 @@ function InstancedQftBars({
         colorObj.set('#475569');
       }
       mesh.setColorAt(k, colorObj);
+
+      // Floating phase interference wave beads above the 64 bars
+      if (wave) {
+        const r = shorResult.truePeriod ?? 6;
+        const phaseAmp =
+          interferenceStage === 1
+            ? 0.05
+            : interferenceStage === 2
+              ? Math.sin(t * 3 + (k * 2 * Math.PI) / r) * 0.18
+              : pt.isPeak
+                ? 0.12 * Math.cos(t * 4)
+                : Math.sin(t * 6 + k * 1.3) * 0.06;
+        const beadY = next + 0.34 + phaseAmp;
+        dummy.position.set(x, beadY, 0);
+        dummy.scale.setScalar(pt.isPeak && interferenceStage >= 3 ? 1.55 : 0.75);
+        dummy.updateMatrix();
+        wave.setMatrixAt(k, dummy.matrix);
+        wave.setColorAt(k, colorObj);
+      }
     }
 
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    if (wave) {
+      wave.instanceMatrix.needsUpdate = true;
+      if (wave.instanceColor) wave.instanceColor.needsUpdate = true;
+    }
   });
 
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, 64]} castShadow>
-      <boxGeometry args={[0.058, 1, 0.48]} />
-      <meshStandardMaterial roughness={0.3} metalness={0.35} />
-    </instancedMesh>
+    <group>
+      <instancedMesh ref={meshRef} args={[undefined, undefined, 64]} castShadow>
+        <boxGeometry args={[0.058, 1, 0.48]} />
+        <meshStandardMaterial roughness={0.3} metalness={0.35} />
+      </instancedMesh>
+      <instancedMesh ref={phaseWaveRef} args={[undefined, undefined, 64]}>
+        <sphereGeometry args={[0.032, 8, 8]} />
+        <meshStandardMaterial roughness={0.2} metalness={0.3} />
+      </instancedMesh>
+    </group>
   );
 }
 
