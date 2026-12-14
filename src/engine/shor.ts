@@ -15,6 +15,22 @@ export interface QftPoint {
 export interface ModularPoint {
   x: number;
   value: number;
+  matchesTarget: boolean;
+}
+
+export interface ContinuedFractionCandidate {
+  k: number;
+  convergentDenom: number;
+  verifiedPeriod: number | null;
+}
+
+export interface ShorShotResult {
+  measuredK: number;
+  candidatePeriods: number[];
+  recoveredPeriod: number | null;
+  factors: [number, number] | null;
+  status: 'SUCCESS' | 'RETRY_ZERO' | 'RETRY_PERIOD' | 'TRIVIAL_FACTOR';
+  explanation: string;
 }
 
 export interface ShorSimulationResult {
@@ -22,6 +38,7 @@ export interface ShorSimulationResult {
   a: number;
   Q: number;
   truePeriod: number | null;
+  classicalShortcutFactors: [number, number] | null;
   modularSequence: ModularPoint[];
   qftSpectrum: QftPoint[];
   peakIndices: number[];
@@ -32,17 +49,17 @@ export interface ShorSimulationResult {
 }
 
 export interface ScalingBenchmarkRow {
-  bits: number;
-  label: string;
-  gpuTime: string;
-  quantumTime: string;
-  gpuScore: number; // 0-100 log difficulty bar
-  quantumScore: number; // 0-100 log difficulty bar
-  status: 'Broken by Both' | 'GPU Stalls / Quantum Breaks' | 'Both Intractable (Need PQC)';
+  scheme: string;
+  parameterNote: string;
+  classicalComplexity: string;
+  quantumComplexity: string;
+  publishedProjection: string;
+  sourceNote: string;
+  status: 'Broken (Toy/Weak)' | 'Quantum Vulnerable (Projected)' | 'Quantum Resistant (NIST PQC)';
 }
 
 export const SHOR_PRESETS: ShorPreset[] = [
-  { N: 15, label: 'N = 15 (3 × 5)', validBases: [2, 4, 7, 8, 11, 13], defaultBase: 7, bitsLabel: '4-bit toy RSA' },
+  { N: 15, label: 'N = 15 (3 × 5)', validBases: [2, 4, 7, 8, 11, 13, 14], defaultBase: 7, bitsLabel: '4-bit toy RSA' },
   { N: 21, label: 'N = 21 (3 × 7)', validBases: [2, 4, 5, 8, 10, 11, 13], defaultBase: 2, bitsLabel: '5-bit toy RSA' },
   { N: 33, label: 'N = 33 (3 × 11)', validBases: [2, 5, 7, 10, 13, 14], defaultBase: 5, bitsLabel: '6-bit toy RSA' },
   { N: 35, label: 'N = 35 (5 × 7)', validBases: [2, 3, 4, 6, 8, 9, 11], defaultBase: 2, bitsLabel: '6-bit toy RSA' },
@@ -51,49 +68,40 @@ export const SHOR_PRESETS: ShorPreset[] = [
 
 export const SCALING_BENCHMARKS: ScalingBenchmarkRow[] = [
   {
-    bits: 16,
-    label: '16-bit Toy',
-    gpuTime: '< 0.001 ms',
-    quantumTime: '< 0.1 ms',
-    gpuScore: 4,
-    quantumScore: 3,
-    status: 'Broken by Both',
+    scheme: 'Toy RSA (N ≤ 55)',
+    parameterNote: '4–6 bits (live simulator)',
+    classicalComplexity: 'O(√N) trial / trivial',
+    quantumComplexity: 'Q = 64 QFT states',
+    publishedProjection: 'Solved in < 1 ms on CPU or simulator',
+    sourceNote: 'Measured directly in this browser engine',
+    status: 'Broken (Toy/Weak)',
   },
   {
-    bits: 128,
-    label: '128-bit Weak RSA',
-    gpuTime: '~2 hours (cluster)',
-    quantumTime: '~1 ms',
-    gpuScore: 28,
-    quantumScore: 10,
-    status: 'Broken by Both',
+    scheme: 'RSA-512 (Legacy)',
+    parameterNote: '512-bit modulus',
+    classicalComplexity: 'GNFS ~2^56 ops',
+    quantumComplexity: 'Shor O(n^3)',
+    publishedProjection: 'Factored classically in academic clusters (hours–days)',
+    sourceNote: 'CADO-NFS / RSA Factoring Challenges (historical)',
+    status: 'Broken (Toy/Weak)',
   },
   {
-    bits: 512,
-    label: '512-bit Legacy RSA',
-    gpuTime: '~Weeks (cloud GPUs)',
-    quantumTime: '~0.2 sec',
-    gpuScore: 55,
-    quantumScore: 16,
-    status: 'GPU Stalls / Quantum Breaks',
+    scheme: 'RSA-2048 (Modern TLS)',
+    parameterNote: '2048-bit modulus (~112-bit classical security)',
+    classicalComplexity: 'GNFS exp(O(n^(1/3)))',
+    quantumComplexity: 'Shor O((log N)^3)',
+    publishedProjection: 'Classical GPU: infeasible (~decades+ on supercomputers). Quantum projection: ~8 hrs on ~20M noisy physical qubits (not yet built)',
+    sourceNote: 'Gidney & Ekerå, Quantum 5, 433 (2021) — hardware estimate',
+    status: 'Quantum Vulnerable (Projected)',
   },
   {
-    bits: 2048,
-    label: '2048-bit Modern RSA',
-    gpuTime: '~300 Trillion Years',
-    quantumTime: '~8 Hours (Fault-Tolerant)',
-    gpuScore: 98,
-    quantumScore: 26,
-    status: 'GPU Stalls / Quantum Breaks',
-  },
-  {
-    bits: 4096,
-    label: 'ML-KEM / Kyber-768 (Lattice)',
-    gpuTime: '> 10^40 Years',
-    quantumTime: '> 10^35 Years (Quantum-Safe)',
-    gpuScore: 100,
-    quantumScore: 99,
-    status: 'Both Intractable (Need PQC)',
+    scheme: 'ML-KEM-768 (Kyber)',
+    parameterNote: '768-D Module-LWE (NIST FIPS 203, Cat. 3)',
+    classicalComplexity: 'BKZ sieve ~2^182 ops',
+    quantumComplexity: 'Quantum sieve ~2^164 ops',
+    publishedProjection: 'Intractable for both Cloud GPUs and projected fault-tolerant quantum computers',
+    sourceNote: 'NIST FIPS 203 (2024) / Core-SVP cryptanalysis',
+    status: 'Quantum Resistant (NIST PQC)',
   },
 ];
 
@@ -134,27 +142,188 @@ export function findOrder(a: number, N: number, maxSteps = 512): number | null {
 }
 
 /**
+ * Generates continued fraction denominators (convergents) for fraction k / Q
+ * bounded by denominator < N, matching Shor's classical post-processing step.
+ */
+export function continuedFractionDenominators(k: number, Q: number, N: number): number[] {
+  if (k <= 0 || Q <= 0) return [];
+  let num = k;
+  let den = Q;
+  const cfTerms: number[] = [];
+
+  while (den !== 0) {
+    const q = Math.floor(num / den);
+    cfTerms.push(q);
+    const rem = num % den;
+    num = den;
+    den = rem;
+  }
+
+  const denoms = new Set<number>([1]);
+  let qPrev = 0;
+  let qCurr = 1;
+  // Skip integer part a_0 (index 0) because for k < Q, q_0 = 1 and q_1 = a_1 * 1 + 0
+  for (let i = 1; i < cfTerms.length; i++) {
+    const qNext = cfTerms[i] * qCurr + qPrev;
+    if (qNext > 0 && qNext < N) {
+      denoms.add(qNext);
+    }
+    qPrev = qCurr;
+    qCurr = qNext;
+  }
+  return Array.from(denoms).sort((x, y) => x - y);
+}
+
+/**
+ * Extracts factors from a verified even period r.
+ */
+export function extractFactorsFromPeriod(
+  a: number,
+  N: number,
+  r: number
+): { factors: [number, number] | null; failureReason: string | null } {
+  if (r % 2 !== 0) {
+    return {
+      factors: null,
+      failureReason: `Period r = ${r} is odd. Shor's requires an even r — pick another base a.`,
+    };
+  }
+  const halfPow = modPow(a, r / 2, N);
+  if (halfPow === N - 1) {
+    return {
+      factors: null,
+      failureReason: `a^(r/2) ≡ -1 (mod ${N}), yielding trivial factors. Pick another base a.`,
+    };
+  }
+  const f1 = gcd(halfPow - 1, N);
+  const f2 = gcd(halfPow + 1, N);
+  const candidate = f1 > 1 && f1 < N ? f1 : f2 > 1 && f2 < N ? f2 : null;
+  if (!candidate) {
+    return {
+      factors: null,
+      failureReason: 'Trivial GCD result; pick another coprime base a.',
+    };
+  }
+  return {
+    factors: [Math.min(candidate, N / candidate), Math.max(candidate, N / candidate)],
+    failureReason: null,
+  };
+}
+
+/**
+ * Simulates a single quantum measurement shot from the QFT probability distribution,
+ * then runs continued fractions to recover period r and extract prime factors.
+ */
+export function sampleQftShot(
+  sim: ShorSimulationResult,
+  randomValue = Math.random()
+): ShorShotResult {
+  if (sim.classicalShortcutFactors) {
+    return {
+      measuredK: 0,
+      candidatePeriods: [],
+      recoveredPeriod: null,
+      factors: sim.classicalShortcutFactors,
+      status: 'SUCCESS',
+      explanation: `Classical GCD shortcut: gcd(${sim.a}, ${sim.N}) directly gave ${sim.classicalShortcutFactors[0]} × ${sim.classicalShortcutFactors[1]}.`,
+    };
+  }
+
+  let cumulative = 0;
+  let measuredK = sim.Q - 1;
+  for (const pt of sim.qftSpectrum) {
+    cumulative += pt.probability;
+    if (randomValue <= cumulative) {
+      measuredK = pt.k;
+      break;
+    }
+  }
+
+  if (measuredK === 0) {
+    return {
+      measuredK: 0,
+      candidatePeriods: [],
+      recoveredPeriod: null,
+      factors: null,
+      status: 'RETRY_ZERO',
+      explanation: 'Measured k = 0 (DC component gives no period info — real Shor runs simply re-sample!).',
+    };
+  }
+
+  const denoms = continuedFractionDenominators(measuredK, sim.Q, sim.N);
+  // Check convergents and small multiples (handles cases where s/r simplified)
+  const candidates = new Set<number>(denoms);
+  for (const d of denoms) {
+    if (d * 2 < sim.N) candidates.add(d * 2);
+  }
+  const orderedCandidates = Array.from(candidates).sort((x, y) => x - y);
+
+  let verifiedPeriod: number | null = null;
+  for (const cand of orderedCandidates) {
+    if (modPow(sim.a, cand, sim.N) === 1) {
+      verifiedPeriod = cand;
+      break;
+    }
+  }
+
+  if (!verifiedPeriod) {
+    return {
+      measuredK,
+      candidatePeriods: orderedCandidates,
+      recoveredPeriod: null,
+      factors: null,
+      status: 'RETRY_PERIOD',
+      explanation: `Sampled k = ${measuredK}; continued fractions tested r ∈ {${orderedCandidates.join(', ') || '∅'}} without a^r ≡ 1 (mod ${sim.N}). Re-sample!`,
+    };
+  }
+
+  const { factors, failureReason } = extractFactorsFromPeriod(sim.a, sim.N, verifiedPeriod);
+  if (!factors) {
+    return {
+      measuredK,
+      candidatePeriods: orderedCandidates,
+      recoveredPeriod: verifiedPeriod,
+      factors: null,
+      status: 'TRIVIAL_FACTOR',
+      explanation: failureReason ?? `Period r = ${verifiedPeriod} did not yield non-trivial factors.`,
+    };
+  }
+
+  return {
+    measuredK,
+    candidatePeriods: orderedCandidates,
+    recoveredPeriod: verifiedPeriod,
+    factors,
+    status: 'SUCCESS',
+    explanation: `Measured peak k = ${measuredK} → Continued fractions recovered r = ${verifiedPeriod} → gcd extracted ${factors[0]} × ${factors[1]}!`,
+  };
+}
+
+/**
  * Simulates Shor's modular exponentiation register and Quantum Fourier Transform (QFT)
- * interference spectrum over Q = 2^m computational basis states.
+ * interference spectrum over all Q = 2^m computational basis states.
  */
 export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationResult {
   const g = gcd(a, N);
   const modularSequence: ModularPoint[] = [];
   for (let x = 0; x < Math.min(Q, 32); x++) {
-    modularSequence.push({ x, value: modPow(a, x, N) });
+    const val = modPow(a, x, N);
+    modularSequence.push({ x, value: val, matchesTarget: val === 1 });
   }
 
   // Lucky classical GCD hit before quantum step
   if (g > 1 && g < N) {
+    const f: [number, number] = [Math.min(g, N / g), Math.max(g, N / g)];
     return {
       N,
       a,
       Q,
       truePeriod: null,
+      classicalShortcutFactors: f,
       modularSequence,
       qftSpectrum: Array.from({ length: Q }, (_, k) => ({ k, probability: 1 / Q, isPeak: false })),
       peakIndices: [],
-      factors: [g, N / g],
+      factors: f,
       failureReason: null,
       classicalOperationsEstimate: 1,
       quantumOperationsEstimate: 1,
@@ -168,6 +337,7 @@ export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationR
       a,
       Q,
       truePeriod: null,
+      classicalShortcutFactors: null,
       modularSequence,
       qftSpectrum: Array.from({ length: Q }, (_, k) => ({ k, probability: 1 / Q, isPeak: false })),
       peakIndices: [],
@@ -178,15 +348,14 @@ export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationR
     };
   }
 
-  // Simulate collapsing Register 2 to f(0) = 1 -> Register 1 has periodic spikes at x = 0, r, 2r, ...
+  // Collapse Register 2 to f(0) = 1 -> Register 1 has periodic support x = 0, r, 2r, ...
   const periodicIndices: number[] = [];
   for (let x = 0; x < Q; x += r) {
     periodicIndices.push(x);
   }
   const M = periodicIndices.length;
 
-  // Apply exact Discrete Quantum Fourier Transform amplitudes:
-  // c_k = (1 / sqrt(M * Q)) * sum_{j=0}^{M-1} exp(2*pi*i * x_j * k / Q)
+  // Exact Discrete Quantum Fourier Transform probabilities over all Q states
   const rawProbs: number[] = [];
   for (let k = 0; k < Q; k++) {
     let re = 0;
@@ -196,8 +365,7 @@ export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationR
       re += Math.cos(angle);
       im += Math.sin(angle);
     }
-    const prob = (re * re + im * im) / (M * Q);
-    rawProbs.push(prob);
+    rawProbs.push((re * re + im * im) / (M * Q));
   }
 
   const maxProb = Math.max(...rawProbs);
@@ -209,33 +377,14 @@ export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationR
     return { k, probability, isPeak };
   });
 
-  // Extract factors from period r
-  let factors: [number, number] | null = null;
-  let failureReason: string | null = null;
-
-  if (r % 2 !== 0) {
-    failureReason = `Period r = ${r} is odd. Shor's requires an even r — try another base a.`;
-  } else {
-    const halfPow = modPow(a, r / 2, N);
-    if (halfPow === N - 1) {
-      failureReason = `a^(r/2) ≡ -1 (mod ${N}), giving trivial factors. Try another base a.`;
-    } else {
-      const f1 = gcd(halfPow - 1, N);
-      const f2 = gcd(halfPow + 1, N);
-      const candidate = f1 > 1 && f1 < N ? f1 : f2 > 1 && f2 < N ? f2 : null;
-      if (candidate) {
-        factors = [Math.min(candidate, N / candidate), Math.max(candidate, N / candidate)];
-      } else {
-        failureReason = 'Trivial GCD result; pick another coprime base a.';
-      }
-    }
-  }
+  const { factors, failureReason } = extractFactorsFromPeriod(a, N, r);
 
   return {
     N,
     a,
     Q,
     truePeriod: r,
+    classicalShortcutFactors: null,
     modularSequence,
     qftSpectrum,
     peakIndices,
