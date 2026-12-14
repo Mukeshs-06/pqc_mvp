@@ -423,6 +423,19 @@ export function App() {
     return () => document.removeEventListener('fullscreenchange', sync);
   }, []);
 
+  // Enter fullscreen automatically on the user's very first click (browser-compliant; Esc still exits cleanly)
+  useEffect(() => {
+    const enterOnceOnFirstClick = () => {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        void document.documentElement.requestFullscreen().catch(() => {
+          // Ignore silently if blocked by embedded preview or browser policy
+        });
+      }
+    };
+    window.addEventListener('pointerdown', enterOnceOnFirstClick, { once: true });
+    return () => window.removeEventListener('pointerdown', enterOnceOnFirstClick);
+  }, []);
+
   function changeMode(next: AppMode) {
     if (tourActive) stopAutoTour(false);
     setIsPlayingInterference(false);
