@@ -17,6 +17,7 @@ interface Scene3DProps {
   showGoodBasis: boolean;
   showBadBasis: boolean;
   noiseLevel: number;
+  hideHtmlOverlays?: boolean;
 }
 
 const LATTICE_CENTER: [number, number, number] = [5.2, 2.5, 0];
@@ -31,10 +32,10 @@ function toWorldLattice(v: Vec3): [number, number, number] {
 }
 
 const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; target: [number, number, number] }> = {
-  OVERVIEW: { pos: [-0.5, 8.8, 15.5], target: [-0.5, 2.0, 0] },
-  SHOR_ZONE: { pos: [-7.2, 5.2, 9.8], target: [-7.0, 1.8, 0] },
-  LATTICE_ZONE: { pos: [5.4, 5.4, 9.6], target: [5.2, 2.5, 0] },
-  NOISE_CLOSEUP: { pos: [8.4, 4.4, 5.6], target: [6.4, 2.8, 1.2] },
+  OVERVIEW: { pos: [-1.1, 11.2, 24.0], target: [-1.0, 2.1, 0] },
+  SHOR_ZONE: { pos: [-7.2, 5.6, 11.4], target: [-7.0, 1.8, 0] },
+  LATTICE_ZONE: { pos: [5.4, 5.8, 11.2], target: [5.2, 2.5, 0] },
+  NOISE_CLOSEUP: { pos: [8.8, 4.8, 6.4], target: [6.4, 2.8, 1.2] },
 };
 
 function CameraController({
@@ -149,26 +150,29 @@ function StationBadge({
   active,
   dotColor,
   onClick,
+  hidden,
 }: {
   position: [number, number, number];
   code: string;
   active: boolean;
   dotColor: string;
   onClick: () => void;
+  hidden?: boolean;
 }) {
+  if (hidden) return null;
   return (
-    <Html position={position} center distanceFactor={14}>
+    <Html position={position} center zIndexRange={[10, 0]}>
       <button
         type="button"
         onClick={onClick}
-        className={`flex items-center gap-1.5 rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider shadow-md transition ${
+        className={`flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider shadow-md transition ${
           active
             ? 'border-cyan-400 bg-[#14171D] text-white ring-1 ring-cyan-400/40'
-            : 'border-[#333A46] bg-[#14171D]/90 text-slate-300 hover:border-slate-400'
+            : 'border-[#333A46] bg-[#14171D]/90 text-slate-200 hover:border-slate-400'
         }`}
       >
-        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: dotColor }} />
-        {code}
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: dotColor }} />
+        <span>{code}</span>
       </button>
     </Html>
   );
@@ -248,10 +252,12 @@ function ShorZone({
   shorResult,
   selectedStation,
   onSelectStation,
+  hideHtmlOverlays,
 }: {
   shorResult: ShorSimulationResult;
   selectedStation: StationId;
   onSelectStation: (id: StationId) => void;
+  hideHtmlOverlays?: boolean;
 }) {
   const pulseRef = useRef<THREE.Mesh | null>(null);
 
@@ -275,19 +281,19 @@ function ShorZone({
       {/* Optical Bench Pedestal */}
       <mesh position={[0, 0.45, 0]} receiveShadow castShadow>
         <boxGeometry args={[10.4, 0.9, 5.2]} />
-        <meshStandardMaterial color="#1f242d" roughness={0.55} metalness={0.45} />
+        <meshStandardMaterial color="#374151" roughness={0.5} metalness={0.35} />
       </mesh>
       {/* Brushed top plate */}
       <mesh position={[0, 0.92, 0]} receiveShadow>
         <boxGeometry args={[10.1, 0.06, 4.9]} />
-        <meshStandardMaterial color="#2b313c" roughness={0.4} metalness={0.6} />
+        <meshStandardMaterial color="#4b5563" roughness={0.4} metalness={0.5} />
       </mesh>
 
       {/* Station 1: Cloud GPU Cluster Rack (Stalled) */}
       <group position={[-3.7, 0.95, 0]} onClick={() => onSelectStation('GPU-RIG')}>
         <mesh position={[0, 0.95, 0]} castShadow>
           <boxGeometry args={[1.4, 1.9, 1.6]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.45} metalness={0.55} />
+          <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.45} />
         </mesh>
         {/* Amber/Red stall LED strips */}
         {[0.4, 0.8, 1.2, 1.6].map((y, idx) => (
@@ -306,6 +312,7 @@ function ShorZone({
           active={selectedStation === 'GPU-RIG'}
           dotColor="#f59e0b"
           onClick={() => onSelectStation('GPU-RIG')}
+          hidden={hideHtmlOverlays}
         />
       </group>
 
@@ -313,7 +320,7 @@ function ShorZone({
       <group position={[-1.4, 1.55, 0]} onClick={() => onSelectStation('RSA-MOD')}>
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
           <torusGeometry args={[0.95, 0.08, 16, 40]} />
-          <meshStandardMaterial color="#64748b" roughness={0.3} metalness={0.8} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.75} />
         </mesh>
         <mesh ref={pulseRef}>
           <boxGeometry args={[0.3, 0.3, 0.3]} />
@@ -325,6 +332,7 @@ function ShorZone({
           active={selectedStation === 'RSA-MOD'}
           dotColor="#ef4444"
           onClick={() => onSelectStation('RSA-MOD')}
+          hidden={hideHtmlOverlays}
         />
       </group>
 
@@ -332,12 +340,12 @@ function ShorZone({
       <group position={[2.2, 0.96, 0]} onClick={() => onSelectStation('QFT-SPEC')}>
         <mesh position={[0, 0.04, 0]}>
           <boxGeometry args={[5.1, 0.08, 1.8]} />
-          <meshStandardMaterial color="#111827" roughness={0.5} metalness={0.4} />
+          <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.4} />
         </mesh>
         {bars.map((bar, idx) => {
           const h = Math.max(0.06, (bar.probability / maxProb) * 2.5);
           const x = -2.35 + idx * (4.7 / 31);
-          const barColor = bar.isPeak ? '#00d4ff' : '#475569';
+          const barColor = bar.isPeak ? '#00d4ff' : '#64748b';
           return (
             <mesh key={bar.k} position={[x, h / 2 + 0.08, 0]} castShadow>
               <boxGeometry args={[0.1, h, 0.45]} />
@@ -357,6 +365,7 @@ function ShorZone({
           active={selectedStation === 'QFT-SPEC' || selectedStation === 'PERIOD-R'}
           dotColor="#10b981"
           onClick={() => onSelectStation('QFT-SPEC')}
+          hidden={hideHtmlOverlays}
         />
       </group>
     </group>
@@ -370,6 +379,7 @@ function LatticeZone({
   showGoodBasis,
   showBadBasis,
   noiseLevel,
+  hideHtmlOverlays,
 }: {
   lattice: LatticeAnalysis;
   selectedStation: StationId;
@@ -377,6 +387,7 @@ function LatticeZone({
   showGoodBasis: boolean;
   showBadBasis: boolean;
   noiseLevel: number;
+  hideHtmlOverlays?: boolean;
 }) {
   const originWorld = toWorldLattice([0, 0, 0]);
   const secretWorld = toWorldLattice(lattice.secretPoint);
@@ -402,11 +413,11 @@ function LatticeZone({
       {/* Lattice Pedestal */}
       <mesh position={[LATTICE_CENTER[0], 0.35, 0]} receiveShadow castShadow>
         <boxGeometry args={[9.4, 0.7, 7.8]} />
-        <meshStandardMaterial color="#1f242d" roughness={0.55} metalness={0.45} />
+        <meshStandardMaterial color="#374151" roughness={0.5} metalness={0.35} />
       </mesh>
       <mesh position={[LATTICE_CENTER[0], 0.72, 0]} receiveShadow>
         <boxGeometry args={[9.1, 0.05, 7.5]} />
-        <meshStandardMaterial color="#2b313c" roughness={0.4} metalness={0.6} />
+        <meshStandardMaterial color="#4b5563" roughness={0.4} metalness={0.5} />
       </mesh>
 
       {/* Subtle 3D Lattice Skeleton */}
@@ -520,6 +531,7 @@ function LatticeZone({
         active={selectedStation === 'BASIS-G'}
         dotColor="#10b981"
         onClick={() => onSelectStation('BASIS-G')}
+        hidden={hideHtmlOverlays}
       />
       <StationBadge
         position={[LATTICE_CENTER[0] + 2.4, 4.7, 0]}
@@ -527,6 +539,7 @@ function LatticeZone({
         active={selectedStation === 'BASIS-B'}
         dotColor="#f59e0b"
         onClick={() => onSelectStation('BASIS-B')}
+        hidden={hideHtmlOverlays}
       />
       <StationBadge
         position={[targetWorld[0], targetWorld[1] + 0.75, targetWorld[2]]}
@@ -534,6 +547,7 @@ function LatticeZone({
         active={selectedStation === 'LWE-ERR' || selectedStation === 'KYBER-KEM'}
         dotColor={lattice.badRecoverySucceeded ? '#ef4444' : '#10b981'}
         onClick={() => onSelectStation('LWE-ERR')}
+        hidden={hideHtmlOverlays}
       />
     </group>
   );
@@ -545,14 +559,14 @@ export const Scene3D: React.FC<Scene3DProps> = (props) => {
       <Canvas
         shadows
         dpr={[1, 2]}
-        camera={{ position: CAMERA_PRESETS.OVERVIEW.pos, fov: 44, near: 0.1, far: 120 }}
+        camera={{ position: CAMERA_PRESETS.OVERVIEW.pos, fov: 46, near: 0.1, far: 120 }}
       >
         <color attach="background" args={['#dbe1ea']} />
-        <fog attach="fog" args={['#dbe1ea', 20, 46]} />
-        <ambientLight intensity={0.75} />
+        <fog attach="fog" args={['#dbe1ea', 26, 56]} />
+        <hemisphereLight args={['#ffffff', '#94a3b8', 0.7]} />
         <directionalLight
           position={[8, 16, 10]}
-          intensity={1.25}
+          intensity={1.15}
           castShadow
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
@@ -564,6 +578,7 @@ export const Scene3D: React.FC<Scene3DProps> = (props) => {
           shorResult={props.shorResult}
           selectedStation={props.selectedStation}
           onSelectStation={props.onSelectStation}
+          hideHtmlOverlays={props.hideHtmlOverlays}
         />
         <LatticeZone
           lattice={props.lattice}
@@ -572,6 +587,7 @@ export const Scene3D: React.FC<Scene3DProps> = (props) => {
           showGoodBasis={props.showGoodBasis}
           showBadBasis={props.showBadBasis}
           noiseLevel={props.noiseLevel}
+          hideHtmlOverlays={props.hideHtmlOverlays}
         />
         <CameraController focus={props.cameraFocus} trigger={props.focusTrigger} />
       </Canvas>

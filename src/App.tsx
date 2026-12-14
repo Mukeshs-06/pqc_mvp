@@ -26,8 +26,8 @@ export function App() {
   const [shorN, setShorN] = useState(21);
   const [shorBase, setShorBase] = useState(2);
 
-  const [skewness, setSkewness] = useState(80);
-  const [noiseLevel, setNoiseLevel] = useState(0.65);
+  const [skewness, setSkewness] = useState(100);
+  const [noiseLevel, setNoiseLevel] = useState(0.72);
   const [noiseSeed, setNoiseSeed] = useState(0.72);
   const [showGoodBasis, setShowGoodBasis] = useState(true);
   const [showBadBasis, setShowBadBasis] = useState(true);
@@ -91,7 +91,7 @@ export function App() {
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0E1116] text-slate-100 lg:flex-row">
       {/* Main Spatial Viewport */}
-      <main className="relative h-[52vh] flex-1 overflow-hidden lg:h-full">
+      <main className="relative h-[46vh] min-h-[280px] shrink-0 overflow-hidden lg:h-full lg:flex-1">
         {viewType === '3D' ? (
           <Scene3D
             shorResult={shorResult}
@@ -103,6 +103,7 @@ export function App() {
             showGoodBasis={showGoodBasis}
             showBadBasis={showBadBasis}
             noiseLevel={noiseLevel}
+            hideHtmlOverlays={manualOpen}
           />
         ) : (
           <Schematic2D

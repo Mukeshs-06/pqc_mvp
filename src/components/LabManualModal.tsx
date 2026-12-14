@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { BookOpen, X } from 'lucide-react';
 import { GLOSSARY_ITEMS } from '../data/curriculum';
 
@@ -8,6 +8,15 @@ interface LabManualModalProps {
 }
 
 export const LabManualModal: React.FC<LabManualModalProps> = ({ open, onClose }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
@@ -27,6 +36,7 @@ export const LabManualModal: React.FC<LabManualModalProps> = ({ open, onClose })
           </div>
           <button
             type="button"
+            aria-label="Close manual"
             onClick={onClose}
             className="rounded border border-[#272C36] p-1 text-slate-400 hover:border-slate-500 hover:text-white"
           >

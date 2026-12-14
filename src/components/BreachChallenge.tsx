@@ -114,23 +114,23 @@ export const BreachChallenge: React.FC<BreachChallengeProps> = ({
       </div>
 
       <div className="rounded border border-[#272C36] bg-[#0E1116] p-3">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {mission2Passed ? (
-              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
             ) : (
-              <ShieldAlert className="h-4 w-4 text-amber-400" />
+              <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
             )}
             <span className="font-mono text-xs font-semibold tracking-wider text-slate-100">
               MISSION 02 · DEFEND THE 3D LATTICE
             </span>
           </div>
           {mission2Passed ? (
-            <span className="flex items-center gap-1 font-mono text-[10px] text-emerald-400">
+            <span className="flex shrink-0 items-center gap-1 font-mono text-[10px] text-emerald-400">
               <CheckCircle2 className="h-3.5 w-3.5" /> PASSED
             </span>
           ) : (
-            <span className="font-mono text-[10px] text-amber-400">TUNE PARAMETERS</span>
+            <span className="shrink-0 font-mono text-[10px] text-amber-400">TUNE PARAMS</span>
           )}
         </div>
         <p className="mt-1.5 text-xs leading-relaxed text-slate-300">

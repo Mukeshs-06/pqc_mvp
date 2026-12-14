@@ -43,7 +43,7 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
   }
 
   return (
-    <div className="grid h-full w-full grid-cols-1 gap-4 overflow-y-auto bg-[#0E1116] p-5 lg:grid-cols-2">
+    <div className="grid h-full w-full grid-cols-1 gap-4 overflow-y-auto bg-[#0E1116] px-5 pb-5 pt-16 lg:grid-cols-2">
       {/* Left CAD Panel: Shor's QFT Interference */}
       <div className="flex flex-col rounded border border-[#272C36] bg-[#14171D] p-4">
         <div className="mb-3 flex items-center justify-between border-b border-[#272C36] pb-2">

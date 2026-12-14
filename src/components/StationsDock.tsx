@@ -132,7 +132,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   const latticeGroup = STATIONS.filter((s) => s.group === '3D SPATIAL LATTICE (PQC)');
 
   return (
-    <aside className="flex h-full w-full flex-col border-t border-[#272C36] bg-[#14171D] lg:w-[435px] lg:border-l lg:border-t-0">
+    <aside className="flex min-h-0 w-full flex-1 flex-col border-t border-[#272C36] bg-[#14171D] lg:h-full lg:w-[435px] lg:flex-none lg:border-l lg:border-t-0">
       {/* Top Intrino-style Stations Grid */}
       <div className="border-b border-[#272C36] p-3.5">
         <div className="mb-2.5 flex items-center justify-between">
