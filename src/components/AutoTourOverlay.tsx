@@ -58,7 +58,8 @@ export const ContextualChapterCard: React.FC<{
   totalChapters: number;
   progressPct: number;
   liveTelemetry: string;
-}> = ({ chapter, totalChapters, progressPct, liveTelemetry }) => {
+  inline?: boolean;
+}> = ({ chapter, totalChapters, progressPct, liveTelemetry, inline }) => {
   const toneColors = {
     cyan: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
     amber: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
@@ -68,23 +69,29 @@ export const ContextualChapterCard: React.FC<{
 
   return (
     <div
-      className="pointer-events-auto absolute left-3 top-14 z-20 w-[330px] max-w-[calc(100vw-24px)] rounded border border-cyan-500/35 bg-[#14171D]/90 p-3.5 shadow-2xl backdrop-blur-sm transition-all duration-300"
+      className={
+        inline
+          ? 'w-full rounded border border-cyan-500/35 bg-[#0E1116] p-3'
+          : 'pointer-events-auto hidden w-[330px] rounded border border-cyan-500/35 bg-[#14171D]/90 p-3.5 shadow-2xl backdrop-blur-sm transition-all duration-300 lg:absolute lg:left-3 lg:top-14 lg:z-20 lg:block'
+      }
       aria-live="polite"
     >
       {/* Animated subtle connector pointer */}
-      <svg
-        className="pointer-events-none absolute -bottom-5 left-10 hidden h-5 w-16 sm:block"
-        viewBox="0 0 64 20"
-      >
-        <path
-          d={chapter.connectorSide === 'left' ? 'M 8 0 L 8 12 L 32 18' : 'M 56 0 L 56 12 L 32 18'}
-          fill="none"
-          stroke="#00d4ff"
-          strokeWidth="1.5"
-          strokeDasharray="3 2"
-        />
-        <circle cx="32" cy="18" r="2.5" fill="#00d4ff" />
-      </svg>
+      {!inline && (
+        <svg
+          className="pointer-events-none absolute -bottom-5 left-10 hidden h-5 w-16 sm:block"
+          viewBox="0 0 64 20"
+        >
+          <path
+            d={chapter.connectorSide === 'left' ? 'M 8 0 L 8 12 L 32 18' : 'M 56 0 L 56 12 L 32 18'}
+            fill="none"
+            stroke="#00d4ff"
+            strokeWidth="1.5"
+            strokeDasharray="3 2"
+          />
+          <circle cx="32" cy="18" r="2.5" fill="#00d4ff" />
+        </svg>
+      )}
 
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[9px] font-bold tracking-widest text-cyan-400">
@@ -157,6 +164,7 @@ export const AutoTourBanner: React.FC<{
   onToggleMusic: () => void;
   onChangeMusicVolume: (v: number) => void;
   onTogglePresentationFullscreen: () => void;
+  inline?: boolean;
 }> = ({
   chapter,
   chapters,
@@ -188,6 +196,7 @@ export const AutoTourBanner: React.FC<{
   onToggleMusic,
   onChangeMusicVolume,
   onTogglePresentationFullscreen,
+  inline,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const progressPct = totalSec > 0 ? ((totalSec - remainingSec) / totalSec) * 100 : 0;
@@ -196,7 +205,11 @@ export const AutoTourBanner: React.FC<{
     <div
       role="region"
       aria-label="Cinematic Auto Demo Controls"
-      className="pointer-events-auto absolute bottom-12 left-3 right-3 z-30 mx-auto max-w-3xl rounded border border-cyan-500/45 bg-[#14171D]/95 p-3 shadow-2xl backdrop-blur-sm"
+      className={
+        inline
+          ? 'w-full rounded border border-cyan-500/45 bg-[#0E1116] p-3'
+          : 'pointer-events-auto hidden max-w-3xl rounded border border-cyan-500/45 bg-[#14171D]/95 p-3 shadow-2xl backdrop-blur-sm lg:absolute lg:bottom-12 lg:left-3 lg:right-3 lg:z-30 lg:mx-auto lg:block'
+      }
     >
       {/* Synchronized Subtitles Strip */}
       <div className="mb-2 rounded border border-[#272C36] bg-[#0E1116] px-3 py-1.5 text-center text-xs leading-snug text-slate-100">

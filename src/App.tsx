@@ -661,13 +661,13 @@ export function App() {
               type="button"
               onClick={() => (tourActive ? stopAutoTour(true) : startAutoTour())}
               aria-pressed={tourActive}
-              className={`flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide transition ${
+              className={`flex items-center gap-1 whitespace-nowrap rounded px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide transition ${
                 tourActive
                   ? 'bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-400/50'
                   : 'text-amber-300 hover:bg-amber-500/10'
               }`}
             >
-              <Film className="h-3 w-3" /> {tourActive ? 'Exit Demo' : 'Start Auto Demo'}
+              <Film className="h-3 w-3 shrink-0" /> {tourActive ? 'Exit Demo' : 'Auto Demo'}
             </button>
           </div>
 
@@ -877,8 +877,112 @@ export function App() {
         )}
       </main>
 
-      {/* Right Stations & Telemetry Dock (Hidden in Exhibition Presentation Fullscreen) */}
+      {/* Right Stations & Telemetry Dock (or Mobile Auto Demo Drawer on < 1024px) */}
+      {tourActive && currentDemoChapter && !presentationFullscreen && (
+        <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto border-t border-[#272C36] bg-[#14171D] p-3 lg:hidden">
+          <ContextualChapterCard
+            inline
+            chapter={currentDemoChapter}
+            totalChapters={demoChapters.length}
+            progressPct={totalDemoSec > 0 ? ((totalDemoSec - remainingDemoSec) / totalDemoSec) * 100 : 0}
+            liveTelemetry={liveTelemetryString}
+          />
+          <AutoTourBanner
+            inline
+            chapter={currentDemoChapter}
+            chapters={demoChapters}
+            paused={tourPaused}
+            speed={demoSpeed}
+            loop={demoLoop}
+            durationMode={demoDurationMode}
+            remainingSec={remainingDemoSec}
+            totalSec={totalDemoSec}
+            voiceEnabled={voiceEnabled}
+            voiceVolume={voiceVolume}
+            musicEnabled={musicEnabled}
+            musicVolume={musicVolume}
+            voices={voices}
+            selectedVoiceURI={selectedVoiceURI}
+            presentationFullscreen={presentationFullscreen}
+            subtitlesText={getNarrationForChapter(currentDemoChapter)}
+            onTogglePause={() =>
+              setTourPaused((p) => {
+                if (!p) {
+                  labNarration.stop();
+                  labAudio.setDucking(false);
+                }
+                return !p;
+              })
+            }
+            onPrev={() => {
+              if (tourBeat > 0) applyTourBeat(tourBeat - 1);
+            }}
+            onNext={() => {
+              if (tourBeat >= demoChapters.length - 1) {
+                if (demoLoop) applyTourBeat(0);
+                else {
+                  setTourActive(false);
+                  setPresentationFullscreen(false);
+                  labNarration.stop();
+                  labAudio.stopAmbientMusic();
+                  setSummaryOpen(true);
+                }
+              } else {
+                applyTourBeat(tourBeat + 1);
+              }
+            }}
+            onRestart={() => applyTourBeat(0)}
+            onStop={() => stopAutoTour(true)}
+            onChangeSpeed={(s) => {
+              setDemoSpeed(s);
+              labNarration.rate = Math.min(1.4, Math.max(0.8, s));
+            }}
+            onToggleLoop={() => setDemoLoop((l) => !l)}
+            onChangeDurationMode={(d) => {
+              setDemoDurationMode(d);
+              const chs = getDemoChaptersForDuration(d);
+              applyTourBeat(0, chs);
+            }}
+            onToggleVoice={() => {
+              const next = !voiceEnabled;
+              setVoiceEnabled(next);
+              labNarration.enabled = next;
+              if (!next) {
+                labNarration.stop();
+                labAudio.setDucking(false);
+              } else if (currentDemoChapter) {
+                labNarration.speak(getNarrationForChapter(currentDemoChapter), {
+                  onStart: () => labAudio.setDucking(true),
+                  onEnd: () => labAudio.setDucking(false),
+                });
+              }
+            }}
+            onChangeVoiceVolume={(v) => {
+              setVoiceVolume(v);
+              labNarration.volume = v;
+            }}
+            onSelectVoice={(uri) => {
+              const val = uri || null;
+              setSelectedVoiceURI(val);
+              labNarration.selectedVoiceURI = val;
+            }}
+            onToggleMusic={() => {
+              const next = !musicEnabled;
+              setMusicEnabled(next);
+              labAudio.setMusicEnabled(next);
+              if (next) labAudio.startAmbientMusic();
+            }}
+            onChangeMusicVolume={(v) => {
+              setMusicVolume(v);
+              labAudio.setMusicVolume(v);
+            }}
+            onTogglePresentationFullscreen={() => setPresentationFullscreen((f) => !f)}
+          />
+        </div>
+      )}
+
       {!presentationFullscreen && (
+        <div className={tourActive ? 'hidden lg:flex lg:h-full' : 'flex min-h-0 flex-1 lg:h-full lg:flex-none'}>
         <StationsDock
           onModeChange={changeMode}
           mode={mode}
@@ -952,6 +1056,7 @@ export function App() {
           onChangeGraphicsQuality={setGraphicsQuality}
           eventLog={eventLog}
         />
+        </div>
       )}
 
       <LabManualModal open={manualOpen} onClose={() => setManualOpen(false)} />
