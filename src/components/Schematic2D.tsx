@@ -125,9 +125,13 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
           <text x="30" y="205" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
             k = 0
           </text>
-          <text x="160" y="205" fill="#00D4FF" fontSize="10" fontFamily="JetBrains Mono">
+          <text x="155" y="205" fill="#00D4FF" fontSize="10" fontFamily="JetBrains Mono">
             {shorResult.peakIndices.length > 0
-              ? `Peaks: ${shorResult.peakIndices.join(', ')}`
+              ? `Peaks: ${shorResult.peakIndices.slice(0, 5).join(', ')}${
+                  shorResult.peakIndices.length > 5
+                    ? ` (+${shorResult.peakIndices.length - 5})`
+                    : ''
+                }`
               : 'Uniform / Classical'}
           </text>
           <text x="360" y="205" fill="#94A3B8" fontSize="10" fontFamily="JetBrains Mono">
