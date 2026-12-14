@@ -1,5 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Award, Cpu, Play, RotateCcw, ShieldCheck, Sparkles, Waves } from 'lucide-react';
+import {
+  Award,
+  Cpu,
+  HelpCircle,
+  Play,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Waves,
+  X,
+} from 'lucide-react';
 import { labAudio } from '../utils/audio';
 
 type ArcadeStage = 1 | 2;
@@ -8,6 +18,7 @@ export const QuantumArcade: React.FC<{
   onJumpToLab: () => void;
 }> = ({ onJumpToLab }) => {
   const [stage, setStage] = useState<ArcadeStage>(1);
+  const [showHowToPlay, setShowHowToPlay] = useState(true);
 
   // Stage 1: Wave Lock (zero math — sync the wave tuner until vault cracks!)
   const [tuner, setTuner] = useState(28);
@@ -323,6 +334,93 @@ export const QuantumArcade: React.FC<{
 
   return (
     <div className="flex h-full w-full flex-col overflow-y-auto bg-[#0E1116] px-5 pb-6 pt-16">
+      {/* How to Play, Outcome & What We Learn Dialog */}
+      {showHowToPlay && (
+        <dialog
+          ref={(node) => {
+            if (node && !node.open) node.showModal();
+          }}
+          onCancel={() => setShowHowToPlay(false)}
+          aria-labelledby="arcade-guide-title"
+          className="intro w-full max-w-lg rounded-lg border border-cyan-500/45 bg-[#14171D] p-6 text-slate-100 shadow-2xl"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-1.5 font-mono text-[10px] font-semibold tracking-widest text-cyan-400">
+                <Sparkles className="h-3.5 w-3.5" /> WAVE LOCK & SIGNAL HIDEOUT
+              </div>
+              <h2 id="arcade-guide-title" className="mt-1 text-xl font-semibold text-white">
+                How to Play & What You Will Learn
+              </h2>
+            </div>
+            <button
+              type="button"
+              aria-label="Close game guide"
+              onClick={() => setShowHowToPlay(false)}
+              className="rounded border border-[#272C36] p-1 text-slate-400 hover:border-slate-500 hover:text-white"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-3 text-xs leading-relaxed text-slate-200">
+            <div className="rounded border border-[#272C36] bg-[#0E1116] p-3">
+              <div className="font-mono text-[10px] font-bold tracking-wider text-cyan-300">
+                HOW TO PLAY (2 QUICK STAGES)
+              </div>
+              <ul className="mt-1.5 space-y-1.5 text-slate-300">
+                <li>
+                  <strong className="text-white">Stage 1 · Wave Lock:</strong> Slide the{' '}
+                  <em>Quantum Wave Tuner</em> until the blue wave overlaps the orange wave (≥ 90%
+                  sync) and hold steady to unlock the RSA Vault.
+                </li>
+                <li>
+                  <strong className="text-white">Stage 2 · Signal Hideout:</strong> Drag the green{' '}
+                  <em>Secret</em> circle slightly off-center (stay inside the green dashed ring) and
+                  pull <em>Slant the Radar Grid</em> past 60%.
+                </li>
+              </ul>
+            </div>
+
+            <div className="rounded border border-emerald-500/30 bg-emerald-500/10 p-3">
+              <div className="font-mono text-[10px] font-bold tracking-wider text-emerald-300">
+                GAME OUTCOME
+              </div>
+              <p className="mt-1 text-emerald-100/90">
+                Break the classical RSA Vault in Stage 1, then safely deliver{' '}
+                <strong>3 / 3 secret packets</strong> in Stage 2 while deflecting the sweeping
+                Quantum Scanner Drone onto wrong decoy dots.
+              </p>
+            </div>
+
+            <div className="rounded border border-amber-500/30 bg-amber-500/10 p-3">
+              <div className="font-mono text-[10px] font-bold tracking-wider text-amber-300">
+                WHAT WE LEARN (ZERO MATH)
+              </div>
+              <p className="mt-1 text-amber-100/90">
+                <strong>1)</strong> Quantum computers beat normal GPUs by tuning into hidden wave
+                rhythms (Shor’s QFT) instead of guessing keys one by one.{' '}
+                <strong>2)</strong> Slanting the grid + nudging secrets with controlled noise
+                (Lattice LWE) traps quantum scanners while keeping your real receiver safe.
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                labAudio.pulseSuccess();
+                setShowHowToPlay(false);
+              }}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded bg-cyan-300 px-4 py-2.5 text-xs font-semibold text-slate-950 hover:bg-cyan-200"
+            >
+              <Play className="h-4 w-4" /> Start Playing Stage 1
+            </button>
+          </div>
+        </dialog>
+      )}
+
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4">
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#272C36] bg-[#14171D] p-3.5">
@@ -334,7 +432,14 @@ export const QuantumArcade: React.FC<{
               Wave Lock & Signal Hideout
             </h2>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowHowToPlay(true)}
+              className="flex items-center gap-1 rounded border border-[#272C36] bg-[#0E1116] px-2.5 py-1.5 font-mono text-xs text-amber-300 hover:border-amber-400/50"
+            >
+              <HelpCircle className="h-3.5 w-3.5" /> How to Play
+            </button>
             <button
               type="button"
               onClick={() => {
