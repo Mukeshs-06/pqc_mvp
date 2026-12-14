@@ -23,8 +23,21 @@ import {
   type DemoDurationMode,
   type LatticeInspectMode,
 } from './data/demoTimeline';
-import { runShorSimulation, sampleQftShot, type ShorShotResult } from './engine/shor';
-import { analyzeLattice3D, norm3, type Vec3 } from './engine/lattice';
+import {
+  runShorShotBatch,
+  runShorSimulation,
+  sampleQftShot,
+  type ShorBatchResult,
+  type ShorShotResult,
+} from './engine/shor';
+import {
+  analyzeLattice3D,
+  norm3,
+  runLatticeMonteCarlo,
+  type LatticeGridRadius,
+  type LatticeMonteCarloResult,
+  type Vec3,
+} from './engine/lattice';
 import type { GraphicsQuality, InterferenceStage } from './components/Scene3D';
 import { Schematic2D } from './components/Schematic2D';
 import { StationsDock, type AppMode, type SimEventEntry } from './components/StationsDock';
@@ -69,10 +82,13 @@ export function App() {
   const [interferenceStage, setInterferenceStage] = useState<InterferenceStage>(3);
   const [isPlayingInterference, setIsPlayingInterference] = useState(false);
   const [lastShot, setLastShot] = useState<ShorShotResult | null>(null);
+  const [batchResult, setBatchResult] = useState<ShorBatchResult | null>(null);
 
   const [skewness, setSkewness] = useState(100);
   const [noiseLevel, setNoiseLevel] = useState(0.72);
   const [noiseSeed, setNoiseSeed] = useState(0.72);
+  const [gridRadius, setGridRadius] = useState<LatticeGridRadius>(2);
+  const [monteCarloResult, setMonteCarloResult] = useState<LatticeMonteCarloResult | null>(null);
   const [customTargetOffset, setCustomTargetOffset] = useState<Vec3 | null>(null);
   const [showGoodBasis, setShowGoodBasis] = useState(true);
   const [showBadBasis, setShowBadBasis] = useState(true);
@@ -123,10 +139,18 @@ export function App() {
     []
   );
 
-  const shorResult = useMemo(() => runShorSimulation(shorN, shorBase, 64), [shorN, shorBase]);
+  const shorResult = useMemo(() => runShorSimulation(shorN, shorBase), [shorN, shorBase]);
   const lattice = useMemo(
-    () => analyzeLattice3D(skewness, noiseLevel, [1, 0, 1], noiseSeed, customTargetOffset),
-    [skewness, noiseLevel, noiseSeed, customTargetOffset]
+    () =>
+      analyzeLattice3D(
+        skewness,
+        noiseLevel,
+        [1, 0, 1],
+        noiseSeed,
+        customTargetOffset,
+        gridRadius
+      ),
+    [skewness, noiseLevel, noiseSeed, customTargetOffset, gridRadius]
   );
 
   // Discover Web Speech API voices
@@ -331,40 +355,40 @@ export function App() {
     ]
   );
 
-  // Centralized 1-second Demo 2.0 Timeline Tick
+  // StrictMode-safe Demo 2.0 Timeline Tick (pure state increment + side-effect watcher)
   useEffect(() => {
     if (!tourActive || tourPaused || manualOpen) return;
     const interval = window.setInterval(() => {
-      const currentChapter = demoChapters[tourBeat];
-      if (!currentChapter) return;
-      const chapterDur = currentChapter.baseDurationSec[demoDurationMode] / demoSpeed;
-
-      setChapterElapsed((prev) => {
-        const next = prev + 0.5;
-        if (next >= chapterDur) {
-          if (tourBeat >= demoChapters.length - 1) {
-            if (demoLoop) {
-              applyTourBeat(0, demoChapters);
-              return 0;
-            }
-            setTourActive(false);
-            setPresentationFullscreen(false);
-            labNarration.stop();
-            labAudio.setDucking(false);
-            labAudio.stopAmbientMusic();
-            setSummaryOpen(true);
-            labAudio.pulseSuccess();
-            return 0;
-          }
-          applyTourBeat(tourBeat + 1, demoChapters);
-          return 0;
-        }
-        return next;
-      });
+      setChapterElapsed((prev) => prev + 0.5);
     }, 500);
     return () => window.clearInterval(interval);
+  }, [tourActive, tourPaused, manualOpen]);
+
+  useEffect(() => {
+    if (!tourActive || tourPaused || manualOpen) return;
+    const currentChapter = demoChapters[tourBeat];
+    if (!currentChapter) return;
+    const chapterDur = currentChapter.baseDurationSec[demoDurationMode] / demoSpeed;
+    if (chapterElapsed < chapterDur) return;
+
+    if (tourBeat >= demoChapters.length - 1) {
+      if (demoLoop) {
+        applyTourBeat(0, demoChapters);
+      } else {
+        setTourActive(false);
+        setPresentationFullscreen(false);
+        labNarration.stop();
+        labAudio.setDucking(false);
+        labAudio.stopAmbientMusic();
+        setSummaryOpen(true);
+        labAudio.pulseSuccess();
+      }
+    } else {
+      applyTourBeat(tourBeat + 1, demoChapters);
+    }
   }, [
     applyTourBeat,
+    chapterElapsed,
     demoChapters,
     demoDurationMode,
     demoLoop,
@@ -525,6 +549,7 @@ export function App() {
   const schematicFallback = (
     <Schematic2D
       shorResult={shorResult}
+      batchResult={batchResult}
       interferenceStage={interferenceStage}
       measuredK={lastShot?.measuredK ?? null}
       lattice={lattice}
@@ -1001,6 +1026,7 @@ export function App() {
             setShorN(N);
             setShorBase(a);
             setLastShot(null);
+            setBatchResult(null);
             if (focus) flyTo(focus);
             pushEvent(`Shor updated: N=${N}, base a=${a}`, 'info');
           }}
@@ -1023,13 +1049,39 @@ export function App() {
           }}
           lastShot={lastShot}
           onSampleShot={handleSampleShot}
+          batchResult={batchResult}
+          onRunBatchShots={() => {
+            const res = runShorShotBatch(shorResult, 1000);
+            setBatchResult(res);
+            setInterferenceStage(4);
+            pushEvent(
+              `1,000-shot QFT batch (${shorResult.Q} states): ${res.successCount}/1000 factored in ${res.durationMs.toFixed(1)} ms`,
+              'ok'
+            );
+          }}
           skewness={skewness}
           noiseLevel={noiseLevel}
           noiseSeed={noiseSeed}
+          gridRadius={gridRadius}
+          onChangeGridRadius={(r) => {
+            setGridRadius(r);
+            const count = (2 * r + 1) ** 3;
+            pushEvent(`3D Lattice scaled to ${count} nodes`, 'info');
+          }}
+          monteCarloResult={monteCarloResult}
+          onRunMonteCarlo={() => {
+            const mc = runLatticeMonteCarlo(skewness, noiseLevel, 500);
+            setMonteCarloResult(mc);
+            pushEvent(
+              `500-trial LWE Monte Carlo: Private ${(mc.goodSuccessRate * 100).toFixed(0)}%, Public ${(mc.badSuccessRate * 100).toFixed(1)}% (${mc.durationMs.toFixed(1)} ms)`,
+              mc.badSuccessRate < 0.4 ? 'ok' : 'warn'
+            );
+          }}
           hasCustomDrag={customTargetOffset !== null}
           lattice={lattice}
           onChangeLattice={(sk, nl, ns, focus) => {
             setCustomTargetOffset(null);
+            setMonteCarloResult(null);
             setSkewness(sk);
             setNoiseLevel(nl);
             if (ns !== undefined) setNoiseSeed(ns);

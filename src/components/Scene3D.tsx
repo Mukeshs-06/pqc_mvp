@@ -11,7 +11,11 @@ import {
 } from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
-import type { LatticeAnalysis, Vec3 } from '../engine/lattice';
+import {
+  getFundamentalParallelepipedEdges,
+  type LatticeAnalysis,
+  type Vec3,
+} from '../engine/lattice';
 import type { ShorSimulationResult } from '../engine/shor';
 import type { CameraFocus, StationId } from '../data/curriculum';
 import type { LatticeInspectMode } from '../data/demoTimeline';
@@ -457,12 +461,18 @@ function InstancedQftBars({
 }) {
   const meshRef = useRef<THREE.InstancedMesh | null>(null);
   const phaseWaveRef = useRef<THREE.InstancedMesh | null>(null);
-  const currentHeights = useRef<Float32Array>(new Float32Array(64).fill(0.4));
+  const Q = shorResult.qftSpectrum.length;
+  const currentHeights = useRef<Float32Array>(new Float32Array(Q).fill(0.4));
   const dummy = useMemo(() => new THREE.Object3D(), []);
   const colorObj = useMemo(() => new THREE.Color(), []);
 
+  useEffect(() => {
+    if (currentHeights.current.length !== Q) {
+      currentHeights.current = new Float32Array(Q).fill(0.35);
+    }
+  }, [Q]);
+
   const targetHeights = useMemo(() => {
-    const Q = shorResult.qftSpectrum.length;
     const maxProb = Math.max(0.05, ...shorResult.qftSpectrum.map((b) => b.probability));
     const arr = new Float32Array(Q);
 
@@ -478,19 +488,19 @@ function InstancedQftBars({
       }
     }
     return arr;
-  }, [shorResult, interferenceStage]);
+  }, [shorResult, interferenceStage, Q]);
 
   useFrame(({ clock }, delta) => {
     const mesh = meshRef.current;
     const wave = phaseWaveRef.current;
     if (!mesh) return;
-    const Q = shorResult.qftSpectrum.length;
     const speed = reducedMotion ? 1 : 1 - Math.exp(-8 * delta);
     const t = clock.getElapsedTime();
+    const stepW = Math.min(1, 64 / Q);
 
     for (let k = 0; k < Q; k++) {
       const pt = shorResult.qftSpectrum[k];
-      const prev = currentHeights.current[k];
+      const prev = currentHeights.current[k] ?? 0.35;
       const waveCancellationOffset =
         !reducedMotion && interferenceStage === 3 && !pt.isPeak && k > 0
           ? Math.abs(Math.sin(t * 4.5 + k * 0.75)) * 0.12
@@ -500,9 +510,9 @@ function InstancedQftBars({
       const next = prev + (targetH - prev) * speed;
       currentHeights.current[k] = next;
 
-      const x = -2.42 + (k / (Q - 1)) * 4.84;
+      const x = -2.42 + (k / Math.max(1, Q - 1)) * 4.84;
       dummy.position.set(x, next / 2 + 0.08, 0);
-      dummy.scale.set(1, next, 1);
+      dummy.scale.set(stepW, next, 1);
       dummy.updateMatrix();
       mesh.setMatrixAt(k, dummy.matrix);
 
@@ -534,7 +544,7 @@ function InstancedQftBars({
                 : Math.sin(t * 6 + k * 1.3) * 0.06;
         const beadY = next + 0.34 + phaseAmp;
         dummy.position.set(x, beadY, 0);
-        dummy.scale.setScalar(pt.isPeak && interferenceStage >= 3 ? 1.55 : 0.75);
+        dummy.scale.setScalar((pt.isPeak && interferenceStage >= 3 ? 1.55 : 0.75) * Math.max(0.45, stepW));
         dummy.updateMatrix();
         wave.setMatrixAt(k, dummy.matrix);
         wave.setColorAt(k, colorObj);
@@ -550,12 +560,12 @@ function InstancedQftBars({
   });
 
   return (
-    <group>
-      <instancedMesh ref={meshRef} args={[undefined, undefined, 64]} castShadow>
+    <group key={Q}>
+      <instancedMesh ref={meshRef} args={[undefined, undefined, Q]} castShadow>
         <boxGeometry args={[0.058, 1, 0.48]} />
         <meshStandardMaterial roughness={0.28} metalness={0.42} />
       </instancedMesh>
-      <instancedMesh ref={phaseWaveRef} args={[undefined, undefined, 64]}>
+      <instancedMesh ref={phaseWaveRef} args={[undefined, undefined, Q]}>
         <sphereGeometry args={[0.032, 8, 8]} />
         <meshStandardMaterial roughness={0.2} metalness={0.35} />
       </instancedMesh>
@@ -800,8 +810,8 @@ function ShorZone({
             interferenceStage === 4 && measuredK !== null
               ? `SHOT k=${measuredK}`
               : shorResult.truePeriod
-                ? `QFT-64 · r=${shorResult.truePeriod}`
-                : 'QFT-64'
+                ? `QFT-${shorResult.Q} · r=${shorResult.truePeriod}`
+                : `QFT-${shorResult.Q}`
           }
           active={selectedStation === 'QFT-SPEC' || selectedStation === 'PERIOD-R'}
           hovered={hoveredStation === 'QFT-SPEC'}
@@ -810,6 +820,16 @@ function ShorZone({
           hidden={hideHtmlOverlays}
         />
       </group>
+
+      {/* Pedestal status LED strip */}
+      <mesh position={[0, 0.08, 2.61]}>
+        <boxGeometry args={[10.2, 0.06, 0.04]} />
+        <meshStandardMaterial
+          color={shorResult.factors ? '#ef4444' : '#00d4ff'}
+          emissive={shorResult.factors ? '#ef4444' : '#00d4ff'}
+          emissiveIntensity={0.8}
+        />
+      </mesh>
     </group>
   );
 }
@@ -857,9 +877,15 @@ function InstancedLatticePoints({
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }, [lattice, inspectMode]);
 
+  const scalePoint = lattice.points.length > 200 ? 0.052 : 0.068;
+
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, lattice.points.length]}>
-      <sphereGeometry args={[0.068, 12, 12]} />
+    <instancedMesh
+      key={lattice.points.length}
+      ref={meshRef}
+      args={[undefined, undefined, lattice.points.length]}
+    >
+      <sphereGeometry args={[scalePoint, 10, 10]} />
       <meshStandardMaterial roughness={0.35} metalness={0.45} />
     </instancedMesh>
   );
@@ -908,6 +934,15 @@ function LatticeZone({
     selectedStation === 'BASIS-B' ||
     selectedStation === 'LWE-ERR' ||
     selectedStation === 'KYBER-KEM';
+
+  const goodCellEdges = useMemo(
+    () => getFundamentalParallelepipedEdges(lattice.goodBasis),
+    [lattice.goodBasis]
+  );
+  const badCellEdges = useMemo(
+    () => getFundamentalParallelepipedEdges(lattice.badBasis),
+    [lattice.badBasis]
+  );
 
   const gridLines = useMemo(() => {
     const lines: Array<[number, number, number][]> = [];
@@ -997,29 +1032,68 @@ function LatticeZone({
       {/* Instanced 125 Lattice Points */}
       <InstancedLatticePoints lattice={lattice} inspectMode={inspectMode} />
 
-      {/* Good Private Basis Arrows */}
-      {showGoodBasis &&
-        lattice.goodBasis.map((vec, idx) => (
-          <VectorArrow
-            key={`good-${idx}`}
-            start={originWorld}
-            end={toWorldLattice(vec)}
-            color="#10b981"
-            radius={0.045}
-          />
-        ))}
+      {/* Good Private Basis Arrows + Fundamental Cube Wireframe */}
+      {showGoodBasis && (
+        <group>
+          {lattice.goodBasis.map((vec, idx) => (
+            <VectorArrow
+              key={`good-${idx}`}
+              start={originWorld}
+              end={toWorldLattice(vec)}
+              color="#10b981"
+              radius={0.045}
+            />
+          ))}
+          {goodCellEdges.map(([p1, p2], idx) => (
+            <Line
+              key={`gcell-${idx}`}
+              points={[toWorldLattice(p1), toWorldLattice(p2)]}
+              color="#10b981"
+              lineWidth={1.1}
+              transparent
+              opacity={0.45}
+            />
+          ))}
+        </group>
+      )}
 
-      {/* Bad Public Skewed Basis Arrows */}
-      {showBadBasis &&
-        lattice.badBasis.map((vec, idx) => (
-          <VectorArrow
-            key={`bad-${idx}`}
-            start={originWorld}
-            end={toWorldLattice(vec)}
-            color="#f59e0b"
-            radius={0.036}
-          />
-        ))}
+      {/* Bad Public Skewed Basis Arrows + Stretched Parallelepiped */}
+      {showBadBasis && (
+        <group>
+          {lattice.badBasis.map((vec, idx) => (
+            <VectorArrow
+              key={`bad-${idx}`}
+              start={originWorld}
+              end={toWorldLattice(vec)}
+              color="#f59e0b"
+              radius={0.036}
+            />
+          ))}
+          {badCellEdges.map(([p1, p2], idx) => (
+            <Line
+              key={`bcell-${idx}`}
+              points={[toWorldLattice(p1), toWorldLattice(p2)]}
+              color="#f59e0b"
+              lineWidth={1.1}
+              dashed
+              dashSize={0.16}
+              gapSize={0.1}
+              transparent
+              opacity={0.5}
+            />
+          ))}
+        </group>
+      )}
+
+      {/* Pedestal security status LED strip */}
+      <mesh position={[LATTICE_CENTER[0], 0.08, 3.91]}>
+        <boxGeometry args={[9.2, 0.06, 0.04]} />
+        <meshStandardMaterial
+          color={lattice.badRecoverySucceeded ? '#ef4444' : '#10b981'}
+          emissive={lattice.badRecoverySucceeded ? '#ef4444' : '#10b981'}
+          emissiveIntensity={0.8}
+        />
+      </mesh>
 
       {/* LWE Error Noise Cloud */}
       {noiseLevel > 0.01 && (

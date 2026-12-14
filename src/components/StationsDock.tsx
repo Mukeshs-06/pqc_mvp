@@ -26,6 +26,7 @@ import {
 import {
   SCALING_BENCHMARKS,
   SHOR_PRESETS,
+  type ShorBatchResult,
   type ShorShotResult,
   type ShorSimulationResult,
 } from '../engine/shor';
@@ -33,6 +34,8 @@ import {
   analyzeLattice3D,
   computeToyKyberLWE,
   type LatticeAnalysis,
+  type LatticeGridRadius,
+  type LatticeMonteCarloResult,
 } from '../engine/lattice';
 import { BreachChallenge } from './BreachChallenge';
 import { labAudio } from '../utils/audio';
@@ -66,9 +69,15 @@ interface StationsDockProps {
   onTogglePlayInterference: () => void;
   lastShot: ShorShotResult | null;
   onSampleShot: () => void;
+  batchResult: ShorBatchResult | null;
+  onRunBatchShots: () => void;
   skewness: number;
   noiseLevel: number;
   noiseSeed: number;
+  gridRadius: LatticeGridRadius;
+  onChangeGridRadius: (r: LatticeGridRadius) => void;
+  monteCarloResult: LatticeMonteCarloResult | null;
+  onRunMonteCarlo: () => void;
   hasCustomDrag: boolean;
   lattice: LatticeAnalysis;
   onChangeLattice: (skewness: number, noiseLevel: number, noiseSeed?: number, focus?: CameraFocus) => void;
@@ -115,9 +124,15 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   onTogglePlayInterference,
   lastShot,
   onSampleShot,
+  batchResult,
+  onRunBatchShots,
   skewness,
   noiseLevel,
   noiseSeed,
+  gridRadius,
+  onChangeGridRadius,
+  monteCarloResult,
+  onRunMonteCarlo,
   hasCustomDrag,
   lattice,
   onChangeLattice,
@@ -611,7 +626,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 </button>
               </div>
 
-              <div className="grid grid-cols-5 gap-1">
+              <div className="grid grid-cols-3 gap-1">
                 {SHOR_PRESETS.map((p) => (
                   <button
                     key={p.N}
@@ -620,13 +635,13 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                       labAudio.click();
                       onChangeShor(p.N, p.defaultBase, 'SHOR_ZONE');
                     }}
-                    className={`rounded border py-1 font-mono text-[11px] transition ${
+                    className={`rounded border py-1 font-mono text-[10px] transition ${
                       shorN === p.N
                         ? 'border-cyan-400 bg-cyan-500/20 text-white'
                         : 'border-[#272C36] bg-[#14171D] text-slate-300 hover:border-slate-500'
                     }`}
                   >
-                    N={p.N}
+                    N={p.N} ({p.recommendedQ}Q)
                   </button>
                 ))}
               </div>
@@ -705,21 +720,46 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 </div>
               </div>
 
-              {/* Sample Quantum Shot -> Continued Fractions */}
-              <div className="mt-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    labAudio.pulseSuccess();
-                    onSampleShot();
-                  }}
-                  className="flex w-full items-center justify-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/15 py-1.5 font-mono text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/25"
-                >
-                  <Dices className="h-3.5 w-3.5" /> Measure once
-                </button>
+              {/* Sample Quantum Shot & 1000-Shot Batch Stress Tester */}
+              <div className="mt-2.5 space-y-2">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      labAudio.pulseSuccess();
+                      onSampleShot();
+                    }}
+                    className="flex items-center justify-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/15 py-1.5 font-mono text-[10px] font-semibold text-cyan-300 hover:bg-cyan-500/25"
+                  >
+                    <Dices className="h-3.5 w-3.5" /> Measure once
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      labAudio.pulseSuccess();
+                      onRunBatchShots();
+                    }}
+                    className="flex items-center justify-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 py-1.5 font-mono text-[10px] font-semibold text-amber-300 hover:bg-amber-500/25"
+                  >
+                    Run 1,000 Shots
+                  </button>
+                </div>
                 {lastShot && (
-                  <div className="mt-2 rounded border border-[#272C36] bg-[#14171D] p-2 font-mono text-[10px] leading-relaxed text-slate-200">
+                  <div className="rounded border border-[#272C36] bg-[#14171D] p-2 font-mono text-[10px] leading-relaxed text-slate-200">
                     <span role="status">{lastShot.explanation}</span>
+                  </div>
+                )}
+                {batchResult && (
+                  <div className="rounded border border-amber-500/30 bg-[#14171D] p-2 font-mono text-[10px] text-slate-200">
+                    <div className="flex justify-between text-amber-300">
+                      <span>1,000-SHOT BATCH ({shorResult.Q}-STATE FFT)</span>
+                      <span>{batchResult.durationMs.toFixed(1)} ms</span>
+                    </div>
+                    <div className="mt-1 text-slate-300">
+                      Factored: <strong className="text-emerald-300">{batchResult.successCount}/1000</strong> (
+                      {((batchResult.successCount / batchResult.shots) * 100).toFixed(1)}%) · DC k=0:{' '}
+                      {batchResult.zeroCount} · Retry: {batchResult.retryCount}
+                    </div>
                   </div>
                 )}
               </div>
@@ -915,6 +955,54 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* Large Dataset Grid Size & 500-Trial Monte Carlo Stress Test */}
+              <div className="mt-2.5 rounded border border-[#272C36] bg-[#14171D] p-2.5 font-mono text-[10px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-300">3D GRID SIZE</span>
+                  <div className="flex gap-1">
+                    {([
+                      [2, '125 pts'],
+                      [3, '343 pts'],
+                      [4, '729 pts'],
+                    ] as Array<[LatticeGridRadius, string]>).map(([rad, lbl]) => (
+                      <button
+                        key={rad}
+                        type="button"
+                        onClick={() => {
+                          labAudio.click();
+                          onChangeGridRadius(rad);
+                        }}
+                        className={`rounded border px-1.5 py-0.5 text-[9px] ${
+                          gridRadius === rad
+                            ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                            : 'border-[#272C36] bg-[#0E1116] text-slate-400'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    labAudio.pulseSuccess();
+                    onRunMonteCarlo();
+                  }}
+                  className="mt-2 w-full rounded border border-emerald-500/40 bg-emerald-500/15 py-1 font-mono text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                >
+                  RUN 500-TRIAL MONTE CARLO STRESS TEST
+                </button>
+                {monteCarloResult && (
+                  <div className="mt-1.5 text-[10px] text-slate-300">
+                    Private OK: <strong className="text-emerald-300">{(monteCarloResult.goodSuccessRate * 100).toFixed(0)}%</strong> · Public OK:{' '}
+                    <strong className="text-amber-300">{(monteCarloResult.badSuccessRate * 100).toFixed(1)}%</strong> · Mean Err:{' '}
+                    {monteCarloResult.meanBadError.toFixed(2)} u ({monteCarloResult.durationMs.toFixed(1)} ms)
+                  </div>
+                )}
               </div>
 
               <div className="mt-2.5 rounded border border-[#272C36] bg-[#14171D] p-2.5 font-mono text-[10px]">

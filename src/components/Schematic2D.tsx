@@ -1,10 +1,11 @@
 import React, { useRef, useState } from 'react';
 import type { LatticeAnalysis, Vec3 } from '../engine/lattice';
-import type { ShorSimulationResult } from '../engine/shor';
+import type { ShorBatchResult, ShorSimulationResult } from '../engine/shor';
 import type { InterferenceStage } from './Scene3D';
 
 interface Schematic2DProps {
   shorResult: ShorSimulationResult;
+  batchResult?: ShorBatchResult | null;
   interferenceStage: InterferenceStage;
   measuredK: number | null;
   lattice: LatticeAnalysis;
@@ -16,6 +17,7 @@ interface Schematic2DProps {
 
 export const Schematic2D: React.FC<Schematic2DProps> = ({
   shorResult,
+  batchResult,
   interferenceStage,
   measuredK,
   lattice,
@@ -69,7 +71,7 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
         <div className="mb-3 flex items-center justify-between border-b border-[#272C36] pb-2">
           <div>
             <div className="font-mono text-[10px] tracking-widest text-cyan-400">
-              CAD SCHEMATIC · ZONE A (64 STATES · STAGE 0{interferenceStage})
+              CAD SCHEMATIC · ZONE A ({shorResult.Q} STATES · STAGE 0{interferenceStage})
             </div>
             <h3 className="text-sm font-semibold text-slate-100">
               Shor’s QFT Interference Spectrum (N = {shorResult.N}, a = {shorResult.a})
@@ -85,7 +87,8 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
             <line key={y} x1="25" y1={y} x2="405" y2={y} stroke="#1f2530" strokeWidth="1" />
           ))}
           {shorResult.qftSpectrum.map((pt, idx) => {
-            const x = 30 + (idx / (shorResult.qftSpectrum.length - 1)) * 370;
+            const x = 30 + (idx / Math.max(1, shorResult.qftSpectrum.length - 1)) * 370;
+            const barW = Math.max(1, 300 / shorResult.qftSpectrum.length);
             let barH = (pt.probability / maxProb) * 145;
             let fill = pt.isPeak ? '#00D4FF' : '#475569';
 
@@ -100,15 +103,22 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
               fill = '#10B981';
             }
 
+            const batchCount = batchResult?.histogram[pt.k] ?? 0;
+            const batchH = batchResult ? ((batchCount / batchResult.shots) / maxProb) * 145 : 0;
+
             return (
-              <rect
-                key={pt.k}
-                x={x - 2}
-                y={185 - barH}
-                width="4"
-                height={Math.max(2, barH)}
-                fill={fill}
-              />
+              <g key={pt.k}>
+                <rect
+                  x={x - barW / 2}
+                  y={185 - barH}
+                  width={barW}
+                  height={Math.max(2, barH)}
+                  fill={fill}
+                />
+                {batchResult && batchCount > 0 && (
+                  <circle cx={x} cy={185 - batchH} r="2.2" fill="#F59E0B" />
+                )}
+              </g>
             );
           })}
           <line x1="25" y1="185" x2="405" y2="185" stroke="#475569" strokeWidth="1.5" />
