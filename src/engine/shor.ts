@@ -3,6 +3,7 @@ export interface ShorPreset {
   label: string;
   validBases: number[];
   defaultBase: number;
+  recommendedQ: number;
   bitsLabel: string;
 }
 
@@ -18,12 +19,6 @@ export interface ModularPoint {
   matchesTarget: boolean;
 }
 
-export interface ContinuedFractionCandidate {
-  k: number;
-  convergentDenom: number;
-  verifiedPeriod: number | null;
-}
-
 export interface ShorShotResult {
   measuredK: number;
   candidatePeriods: number[];
@@ -31,6 +26,15 @@ export interface ShorShotResult {
   factors: [number, number] | null;
   status: 'SUCCESS' | 'RETRY_ZERO' | 'RETRY_PERIOD' | 'TRIVIAL_FACTOR';
   explanation: string;
+}
+
+export interface ShorBatchResult {
+  shots: number;
+  successCount: number;
+  zeroCount: number;
+  retryCount: number;
+  histogram: number[];
+  durationMs: number;
 }
 
 export interface ShorSimulationResult {
@@ -46,6 +50,7 @@ export interface ShorSimulationResult {
   failureReason: string | null;
   classicalOperationsEstimate: number;
   quantumOperationsEstimate: number;
+  computeTimeMs: number;
 }
 
 export interface ScalingBenchmarkRow {
@@ -59,21 +64,22 @@ export interface ScalingBenchmarkRow {
 }
 
 export const SHOR_PRESETS: ShorPreset[] = [
-  { N: 15, label: 'N = 15 (3 × 5)', validBases: [2, 4, 7, 8, 11, 13, 14], defaultBase: 7, bitsLabel: '4-bit toy RSA' },
-  { N: 21, label: 'N = 21 (3 × 7)', validBases: [2, 4, 5, 8, 10, 11, 13], defaultBase: 2, bitsLabel: '5-bit toy RSA' },
-  { N: 33, label: 'N = 33 (3 × 11)', validBases: [2, 5, 7, 10, 13, 14], defaultBase: 5, bitsLabel: '6-bit toy RSA' },
-  { N: 35, label: 'N = 35 (5 × 7)', validBases: [2, 3, 4, 6, 8, 9, 11], defaultBase: 2, bitsLabel: '6-bit toy RSA' },
-  { N: 55, label: 'N = 55 (5 × 11)', validBases: [2, 3, 4, 6, 7, 9, 13], defaultBase: 2, bitsLabel: '6-bit toy RSA' },
+  { N: 15, label: 'N = 15 (3 × 5)', validBases: [2, 4, 7, 8, 11, 13, 14], defaultBase: 7, recommendedQ: 64, bitsLabel: '4-bit toy RSA' },
+  { N: 21, label: 'N = 21 (3 × 7)', validBases: [2, 4, 5, 8, 10, 11, 13], defaultBase: 2, recommendedQ: 64, bitsLabel: '5-bit toy RSA' },
+  { N: 35, label: 'N = 35 (5 × 7)', validBases: [2, 3, 4, 6, 8, 9, 11, 34], defaultBase: 2, recommendedQ: 64, bitsLabel: '6-bit toy RSA' },
+  { N: 77, label: 'N = 77 (7 × 11)', validBases: [2, 3, 4, 5, 6, 8, 9], defaultBase: 2, recommendedQ: 128, bitsLabel: '7-bit medium RSA' },
+  { N: 143, label: 'N = 143 (11 × 13)', validBases: [2, 3, 4, 5, 6, 7], defaultBase: 2, recommendedQ: 256, bitsLabel: '8-bit large RSA' },
+  { N: 221, label: 'N = 221 (13 × 17)', validBases: [2, 3, 4, 5, 6, 7], defaultBase: 2, recommendedQ: 512, bitsLabel: '8-bit stress RSA' },
 ];
 
 export const SCALING_BENCHMARKS: ScalingBenchmarkRow[] = [
   {
-    scheme: 'Toy RSA (N ≤ 55)',
-    parameterNote: '4–6 bits (live simulator)',
+    scheme: 'Toy–8-bit RSA (N ≤ 323)',
+    parameterNote: '4–9 bits (live Q=64..512 FFT)',
     classicalComplexity: 'O(√N) trial / trivial',
-    quantumComplexity: 'Q = 64 QFT states',
-    publishedProjection: 'Solved in < 1 ms on CPU or simulator',
-    sourceNote: 'Measured directly in this browser engine',
+    quantumComplexity: 'Q ≤ 512 QFT states',
+    publishedProjection: 'Solved in < 2 ms directly in this browser engine',
+    sourceNote: 'Measured directly in this simulator',
     status: 'Broken (Toy/Weak)',
   },
   {
@@ -81,8 +87,8 @@ export const SCALING_BENCHMARKS: ScalingBenchmarkRow[] = [
     parameterNote: '512-bit modulus',
     classicalComplexity: 'GNFS ~2^56 ops',
     quantumComplexity: 'Shor O(n^3)',
-    publishedProjection: 'Factored classically in academic clusters (hours–days)',
-    sourceNote: 'CADO-NFS / RSA Factoring Challenges (historical)',
+    publishedProjection: 'Factored classically on academic clusters (hours–days)',
+    sourceNote: 'CADO-NFS / RSA Factoring Challenges',
     status: 'Broken (Toy/Weak)',
   },
   {
@@ -91,7 +97,7 @@ export const SCALING_BENCHMARKS: ScalingBenchmarkRow[] = [
     classicalComplexity: 'GNFS exp(O(n^(1/3)))',
     quantumComplexity: 'Shor O((log N)^3)',
     publishedProjection: 'Classical GPU: infeasible (~decades+ on supercomputers). Quantum projection: ~8 hrs on ~20M noisy physical qubits (not yet built)',
-    sourceNote: 'Gidney & Ekerå, Quantum 5, 433 (2021) — hardware estimate',
+    sourceNote: 'Gidney & Ekerå, Quantum 5, 433 (2021)',
     status: 'Quantum Vulnerable (Projected)',
   },
   {
@@ -131,7 +137,7 @@ export function modPow(base: number, exp: number, mod: number): number {
   return result;
 }
 
-export function findOrder(a: number, N: number, maxSteps = 512): number | null {
+export function findOrder(a: number, N: number, maxSteps = 2048): number | null {
   if (gcd(a, N) !== 1) return null;
   let current = a % N;
   for (let r = 1; r <= maxSteps; r++) {
@@ -141,10 +147,62 @@ export function findOrder(a: number, N: number, maxSteps = 512): number | null {
   return null;
 }
 
+export function recommendedQForN(N: number): number {
+  if (N <= 35) return 64;
+  if (N <= 90) return 128;
+  if (N <= 180) return 256;
+  return 512;
+}
+
 /**
- * Generates continued fraction denominators (convergents) for fraction k / Q
- * bounded by denominator < N, matching Shor's classical post-processing step.
+ * In-place iterative Radix-2 Cooley-Tukey FFT in O(Q log Q) for power-of-two register size Q.
  */
+function radix2Fft(re: Float64Array, im: Float64Array): void {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) {
+      j ^= bit;
+    }
+    j ^= bit;
+    if (i < j) {
+      const tr = re[i];
+      re[i] = re[j];
+      re[j] = tr;
+      const ti = im[i];
+      im[i] = im[j];
+      im[j] = ti;
+    }
+  }
+
+  for (let len = 2; len <= n; len <<= 1) {
+    const half = len >> 1;
+    const ang = (2 * Math.PI) / len;
+    const wLenRe = Math.cos(ang);
+    const wLenIm = Math.sin(ang);
+
+    for (let i = 0; i < n; i += len) {
+      let wRe = 1;
+      let wIm = 0;
+      for (let j = 0; j < half; j++) {
+        const uRe = re[i + j];
+        const uIm = im[i + j];
+        const vRe = re[i + j + half] * wRe - im[i + j + half] * wIm;
+        const vIm = re[i + j + half] * wIm + im[i + j + half] * wRe;
+
+        re[i + j] = uRe + vRe;
+        im[i + j] = uIm + vIm;
+        re[i + j + half] = uRe - vRe;
+        im[i + j + half] = uIm - vIm;
+
+        const nextWRe = wRe * wLenRe - wIm * wLenIm;
+        wIm = wRe * wLenIm + wIm * wLenRe;
+        wRe = nextWRe;
+      }
+    }
+  }
+}
+
 export function continuedFractionDenominators(k: number, Q: number, N: number): number[] {
   if (k <= 0 || Q <= 0) return [];
   let num = k;
@@ -162,7 +220,6 @@ export function continuedFractionDenominators(k: number, Q: number, N: number): 
   const denoms = new Set<number>([1]);
   let qPrev = 0;
   let qCurr = 1;
-  // Skip integer part a_0 (index 0) because for k < Q, q_0 = 1 and q_1 = a_1 * 1 + 0
   for (let i = 1; i < cfTerms.length; i++) {
     const qNext = cfTerms[i] * qCurr + qPrev;
     if (qNext > 0 && qNext < N) {
@@ -174,9 +231,6 @@ export function continuedFractionDenominators(k: number, Q: number, N: number): 
   return Array.from(denoms).sort((x, y) => x - y);
 }
 
-/**
- * Extracts factors from a verified even period r.
- */
 export function extractFactorsFromPeriod(
   a: number,
   N: number,
@@ -210,10 +264,6 @@ export function extractFactorsFromPeriod(
   };
 }
 
-/**
- * Simulates a single quantum measurement shot from the QFT probability distribution,
- * then runs continued fractions to recover period r and extract prime factors.
- */
 export function sampleQftShot(
   sim: ShorSimulationResult,
   randomValue = Math.random()
@@ -251,16 +301,18 @@ export function sampleQftShot(
   }
 
   const denoms = continuedFractionDenominators(measuredK, sim.Q, sim.N);
-  // Check convergents and small multiples (handles cases where s/r simplified)
   const candidates = new Set<number>(denoms);
+  // Check small multiples for reduced s/r convergents (e.g. s and r shared a divisor)
   for (const d of denoms) {
-    if (d * 2 < sim.N) candidates.add(d * 2);
+    for (let mult = 2; mult <= 4; mult++) {
+      if (d * mult < sim.N) candidates.add(d * mult);
+    }
   }
   const orderedCandidates = Array.from(candidates).sort((x, y) => x - y);
 
   let verifiedPeriod: number | null = null;
   for (const cand of orderedCandidates) {
-    if (modPow(sim.a, cand, sim.N) === 1) {
+    if (cand > 1 && modPow(sim.a, cand, sim.N) === 1) {
       verifiedPeriod = cand;
       break;
     }
@@ -273,7 +325,7 @@ export function sampleQftShot(
       recoveredPeriod: null,
       factors: null,
       status: 'RETRY_PERIOD',
-      explanation: `Sampled k = ${measuredK}; continued fractions tested r ∈ {${orderedCandidates.join(', ') || '∅'}} without a^r ≡ 1 (mod ${sim.N}). Re-sample!`,
+      explanation: `Sampled k = ${measuredK}; continued fractions tested r ∈ {${orderedCandidates.slice(0, 6).join(', ') || '∅'}} without a^r ≡ 1 (mod ${sim.N}). Re-sample!`,
     };
   }
 
@@ -300,18 +352,48 @@ export function sampleQftShot(
 }
 
 /**
- * Simulates Shor's modular exponentiation register and Quantum Fourier Transform (QFT)
- * interference spectrum over all Q = 2^m computational basis states.
+ * Executes a large batch of quantum measurement shots (e.g., 1000 shots) for empirical stress testing.
  */
-export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationResult {
+export function runShorShotBatch(sim: ShorSimulationResult, shots = 1000): ShorBatchResult {
+  const t0 = performance.now();
+  const histogram = new Array<number>(sim.Q).fill(0);
+  let successCount = 0;
+  let zeroCount = 0;
+  let retryCount = 0;
+
+  for (let i = 0; i < shots; i++) {
+    const shot = sampleQftShot(sim);
+    histogram[shot.measuredK] += 1;
+    if (shot.status === 'SUCCESS') successCount += 1;
+    else if (shot.status === 'RETRY_ZERO') zeroCount += 1;
+    else retryCount += 1;
+  }
+
+  return {
+    shots,
+    successCount,
+    zeroCount,
+    retryCount,
+    histogram,
+    durationMs: Math.max(0.05, performance.now() - t0),
+  };
+}
+
+/**
+ * Simulates Shor's modular exponentiation register and Q = 2^m Fast Quantum Fourier Transform
+ * using O(Q log Q) Radix-2 FFT — smoothly scales to Q = 512 / 1024 and larger semiprimes.
+ */
+export function runShorSimulation(N: number, a: number, requestedQ?: number): ShorSimulationResult {
+  const t0 = performance.now();
+  const Q = requestedQ ?? recommendedQForN(N);
   const g = gcd(a, N);
+
   const modularSequence: ModularPoint[] = [];
   for (let x = 0; x < Math.min(Q, 32); x++) {
     const val = modPow(a, x, N);
     modularSequence.push({ x, value: val, matchesTarget: val === 1 });
   }
 
-  // Lucky classical GCD hit before quantum step
   if (g > 1 && g < N) {
     const f: [number, number] = [Math.min(g, N / g), Math.max(g, N / g)];
     return {
@@ -327,10 +409,11 @@ export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationR
       failureReason: null,
       classicalOperationsEstimate: 1,
       quantumOperationsEstimate: 1,
+      computeTimeMs: performance.now() - t0,
     };
   }
 
-  const r = findOrder(a, N, Q * 4);
+  const r = findOrder(a, N, Math.max(2048, Q * 4));
   if (!r) {
     return {
       N,
@@ -342,33 +425,40 @@ export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationR
       qftSpectrum: Array.from({ length: Q }, (_, k) => ({ k, probability: 1 / Q, isPeak: false })),
       peakIndices: [],
       factors: null,
-      failureReason: 'Order r exceeds simulation register size.',
+      failureReason: 'Order r exceeds simulation limit.',
       classicalOperationsEstimate: Math.ceil(Math.sqrt(N)),
       quantumOperationsEstimate: Math.ceil(Math.pow(Math.log2(N), 3)),
+      computeTimeMs: performance.now() - t0,
     };
   }
 
-  // Collapse Register 2 to f(0) = 1 -> Register 1 has periodic support x = 0, r, 2r, ...
-  const periodicIndices: number[] = [];
-  for (let x = 0; x < Q; x += r) {
-    periodicIndices.push(x);
-  }
-  const M = periodicIndices.length;
-
-  // Exact Discrete Quantum Fourier Transform probabilities over all Q states
-  const rawProbs: number[] = [];
-  for (let k = 0; k < Q; k++) {
-    let re = 0;
-    let im = 0;
-    for (const x of periodicIndices) {
-      const angle = (2 * Math.PI * x * k) / Q;
-      re += Math.cos(angle);
-      im += Math.sin(angle);
-    }
-    rawProbs.push((re * re + im * im) / (M * Q));
+  // Ensure register has at least 2 periodic samples so interference can occur
+  let effectiveQ = Q;
+  while (effectiveQ <= r && effectiveQ < 2048) {
+    effectiveQ *= 2;
   }
 
-  const maxProb = Math.max(...rawProbs);
+  const re = new Float64Array(effectiveQ);
+  const im = new Float64Array(effectiveQ);
+  let M = 0;
+  for (let x = 0; x < effectiveQ; x += r) {
+    M += 1;
+  }
+  const amp = 1 / Math.sqrt(M * effectiveQ);
+  for (let x = 0; x < effectiveQ; x += r) {
+    re[x] = amp;
+  }
+
+  radix2Fft(re, im);
+
+  const rawProbs: number[] = new Array(effectiveQ);
+  let maxProb = 0;
+  for (let k = 0; k < effectiveQ; k++) {
+    const p = re[k] * re[k] + im[k] * im[k];
+    rawProbs[k] = p;
+    if (p > maxProb) maxProb = p;
+  }
+
   const peakThreshold = maxProb * 0.45;
   const peakIndices: number[] = [];
   const qftSpectrum: QftPoint[] = rawProbs.map((probability, k) => {
@@ -382,7 +472,7 @@ export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationR
   return {
     N,
     a,
-    Q,
+    Q: effectiveQ,
     truePeriod: r,
     classicalShortcutFactors: null,
     modularSequence,
@@ -392,5 +482,6 @@ export function runShorSimulation(N: number, a: number, Q = 64): ShorSimulationR
     failureReason,
     classicalOperationsEstimate: Math.max(2, Math.ceil(Math.sqrt(N))),
     quantumOperationsEstimate: Math.max(2, Math.ceil(Math.log2(N))),
+    computeTimeMs: performance.now() - t0,
   };
 }

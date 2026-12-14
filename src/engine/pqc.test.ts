@@ -3,12 +3,18 @@ import {
   SHOR_PRESETS,
   continuedFractionDenominators,
   findOrder,
+  runShorShotBatch,
   runShorSimulation,
   sampleQftShot,
 } from './shor';
-import { analyzeLattice3D, computeToyKyberLWE } from './lattice';
+import {
+  analyzeLattice3D,
+  computeToyKyberLWE,
+  getFundamentalParallelepipedEdges,
+  runLatticeMonteCarlo,
+} from './lattice';
 
-describe('Shor & QFT Engine', () => {
+describe('Shor & QFT Engine (Standard + Large Datasets)', () => {
   it('retains all 64 QFT states and exact peak positions for N=21, a=2', () => {
     const res = runShorSimulation(21, 2, 64);
     expect(res.qftSpectrum.length).toBe(64);
@@ -19,12 +25,33 @@ describe('Shor & QFT Engine', () => {
     expect(totalProb).toBeCloseTo(1, 5);
   });
 
+  it('scales cleanly via O(Q log Q) FFT to large semiprimes N=143 (Q=256) and N=221 (Q=512)', () => {
+    const res143 = runShorSimulation(143, 2);
+    expect(res143.Q).toBe(256);
+    expect(res143.truePeriod).toBe(60);
+    expect(res143.factors).toEqual([11, 13]);
+    expect(res143.qftSpectrum.reduce((s, p) => s + p.probability, 0)).toBeCloseTo(1, 5);
+    expect(res143.peakIndices.length).toBeGreaterThan(10);
+
+    const res221 = runShorSimulation(221, 2);
+    expect(res221.Q).toBe(512);
+    expect(res221.factors).toEqual([13, 17]);
+    expect(res221.qftSpectrum.reduce((s, p) => s + p.probability, 0)).toBeCloseTo(1, 5);
+  });
+
+  it('executes 1,000-shot QFT batch sampling cleanly with high recovery', () => {
+    const sim143 = runShorSimulation(143, 2, 256);
+    const batch = runShorShotBatch(sim143, 1000);
+    expect(batch.shots).toBe(1000);
+    expect(batch.successCount).toBeGreaterThan(250);
+    expect(batch.histogram.reduce((a, b) => a + b, 0)).toBe(1000);
+  });
+
   it('recovers period and factors via QFT sampling and continued fractions', () => {
     const sim = runShorSimulation(21, 2, 64);
     const peakIndexProbSum = sim.qftSpectrum
       .slice(0, 11)
       .reduce((acc, p) => acc + p.probability, 0);
-    // Force sampling right into peak k = 11
     const shot = sampleQftShot(sim, peakIndexProbSum + 0.01);
     expect(shot.measuredK).toBe(11);
     expect(continuedFractionDenominators(11, 64, 21)).toContain(6);
@@ -34,7 +61,6 @@ describe('Shor & QFT Engine', () => {
   });
 
   it('rejects odd periods cleanly', () => {
-    // N=21, a=4 -> 4^1=4, 4^2=16, 4^3=64≡1 (mod 21), period r=3 (odd)
     expect(findOrder(4, 21)).toBe(3);
     const res = runShorSimulation(21, 4, 64);
     expect(res.factors).toBeNull();
@@ -42,7 +68,6 @@ describe('Shor & QFT Engine', () => {
   });
 
   it('rejects trivial a^(r/2) ≡ -1 (mod N) cases', () => {
-    // N=15, a=14 -> 14^1 ≡ -1 (mod 15), r=2
     const res = runShorSimulation(15, 14, 64);
     expect(res.truePeriod).toBe(2);
     expect(res.factors).toBeNull();
@@ -55,21 +80,23 @@ describe('Shor & QFT Engine', () => {
     expect(res.factors).toEqual([3, 7]);
   });
 
-  it('factors every default SHOR_PRESETS configuration cleanly', () => {
+  it('factors every SHOR_PRESETS default configuration cleanly', () => {
     for (const preset of SHOR_PRESETS) {
-      const res = runShorSimulation(preset.N, preset.defaultBase, 64);
+      const res = runShorSimulation(preset.N, preset.defaultBase);
       expect(res.factors).not.toBeNull();
       expect(res.factors![0] * res.factors![1]).toBe(preset.N);
     }
   });
 });
 
-describe('3D Lattice & LWE Engine', () => {
-  it('preserves exact lattice determinant across unimodular skewing', () => {
-    const res = analyzeLattice3D(100, 0.5);
+describe('3D Lattice & LWE Engine (Standard + 729-Node Monte Carlo)', () => {
+  it('preserves exact lattice determinant across unimodular skewing and builds 12 cell edges', () => {
+    const res = analyzeLattice3D(100, 0.5, [1, 0, 1], 0.72, null, 4);
+    expect(res.points.length).toBe(729);
     expect(res.determinantBad).toBeCloseTo(res.determinantGood, 6);
     expect(res.orthogonalityDefectGood).toBeCloseTo(1, 5);
     expect(res.orthogonalityDefectBad).toBeGreaterThan(10);
+    expect(getFundamentalParallelepipedEdges(res.badBasis).length).toBe(12);
   });
 
   it('recovers secret identically at zero noise even under skewed basis', () => {
@@ -78,11 +105,12 @@ describe('3D Lattice & LWE Engine', () => {
     expect(zeroNoise.badRecoverySucceeded).toBe(true);
   });
 
-  it('breaks skewed public rounding under moderate LWE noise while good basis succeeds', () => {
-    const res = analyzeLattice3D(100, 0.72);
-    expect(res.goodRecoverySucceeded).toBe(true);
-    expect(res.badRecoverySucceeded).toBe(false);
-    expect(res.badRecoveryErrorDistance).toBeGreaterThan(1.5);
+  it('runs 1,000-trial LWE Monte Carlo stress test showing private resilience vs public failure', () => {
+    const mc = runLatticeMonteCarlo(100, 0.72, 1000);
+    expect(mc.trials).toBe(1000);
+    expect(mc.goodSuccessRate).toBe(1);
+    expect(mc.badSuccessRate).toBeLessThan(0.3);
+    expect(mc.meanBadError).toBeGreaterThan(2.0);
   });
 
   it('updates recovery dynamically for custom dragged target offsets', () => {
