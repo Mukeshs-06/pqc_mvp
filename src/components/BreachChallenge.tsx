@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Lock, RotateCcw, ShieldAlert, ShieldCheck, Target } from 'lucide-react';
+import { CheckCircle2, HelpCircle, Lock, RotateCcw, ShieldAlert, ShieldCheck, Target } from 'lucide-react';
 import type { LatticeAnalysis } from '../engine/lattice';
 import type { ShorSimulationResult } from '../engine/shor';
 import type { CameraFocus } from '../data/curriculum';
@@ -30,11 +30,13 @@ export const BreachChallenge: React.FC<BreachChallengeProps> = ({
   const [mission1Submitted, setMission1Submitted] = useState(false);
   const [mission1Passed, setMission1Passed] = useState(false);
   const [mission1Feedback, setMission1Feedback] = useState<string | null>(null);
+  const [showHint1, setShowHint1] = useState(false);
 
   const [mission2Unlocked, setMission2Unlocked] = useState(false);
   const [mission2Submitted, setMission2Submitted] = useState(false);
   const [mission2Passed, setMission2Passed] = useState(false);
   const [mission2Feedback, setMission2Feedback] = useState<string | null>(null);
+  const [showHint2, setShowHint2] = useState(false);
 
   // Include intentional failure traps (a=11 odd period r=3, a=34 trivial factor) alongside valid bases
   const candidateBases = [4, 6, 9, 11, 13, 34];
@@ -171,13 +173,30 @@ export const BreachChallenge: React.FC<BreachChallengeProps> = ({
               })}
             </div>
 
-            <button
-              type="button"
-              onClick={handleVerifyMission1}
-              className="mt-2.5 w-full rounded border border-emerald-500/50 bg-emerald-500/15 py-1.5 font-mono text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
-            >
-              VERIFY SHOR RUN (a = {shorBase})
-            </button>
+            <div className="mt-2.5 flex gap-2">
+              <button
+                type="button"
+                onClick={handleVerifyMission1}
+                className="flex-1 rounded border border-emerald-500/50 bg-emerald-500/15 py-1.5 font-mono text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25"
+              >
+                VERIFY SHOR RUN (a = {shorBase})
+              </button>
+              <button
+                type="button"
+                aria-expanded={showHint1}
+                onClick={() => setShowHint1((v) => !v)}
+                className="flex items-center gap-1 rounded border border-[#272C36] bg-[#14171D] px-2.5 py-1.5 font-mono text-[10px] text-amber-300 hover:border-amber-400/50"
+              >
+                <HelpCircle className="h-3.5 w-3.5" /> Hint
+              </button>
+            </div>
+
+            {showHint1 && (
+              <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-100">
+                Shor’s needs an <strong>even period r</strong> where <span className="font-mono">a^(r/2) ≢ -1 (mod 35)</span>.
+                Skip <span className="font-mono">a=11</span> (odd r=3) and <span className="font-mono">a=34</span> (trivial -1). Try <span className="font-mono text-cyan-300">a=6</span> or <span className="font-mono text-cyan-300">a=4</span>!
+              </div>
+            )}
 
             {mission1Feedback && (
               <div
@@ -284,17 +303,32 @@ export const BreachChallenge: React.FC<BreachChallengeProps> = ({
               </button>
               <button
                 type="button"
+                aria-expanded={showHint2}
+                onClick={() => setShowHint2((v) => !v)}
+                className="flex items-center gap-1 rounded border border-[#272C36] bg-[#14171D] px-2.5 py-1.5 font-mono text-[10px] text-amber-300 hover:border-amber-400/50"
+              >
+                <HelpCircle className="h-3.5 w-3.5" /> Hint
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setMission2Submitted(false);
                   setMission2Passed(false);
                   onConfigureLattice(0, 0.05, 'LATTICE_ZONE');
                 }}
                 title="Reset Mission 02"
+                aria-label="Reset Mission 02"
                 className="rounded border border-[#272C36] bg-[#14171D] px-2.5 py-1.5 text-slate-300 hover:border-slate-500"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
               </button>
             </div>
+
+            {showHint2 && (
+              <div className="mt-2 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-[11px] text-amber-100">
+                Try setting <strong>Skewness to 80–100%</strong> and <strong>LWE Noise between 0.55 and 0.85</strong>. That keeps Alice inside her clean cube while throwing the skewed public basis off!
+              </div>
+            )}
 
             {mission2Feedback && (
               <div

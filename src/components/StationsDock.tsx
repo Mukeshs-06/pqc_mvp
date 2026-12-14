@@ -29,7 +29,11 @@ import {
   type ShorShotResult,
   type ShorSimulationResult,
 } from '../engine/shor';
-import { computeToyKyberLWE, type LatticeAnalysis } from '../engine/lattice';
+import {
+  analyzeLattice3D,
+  computeToyKyberLWE,
+  type LatticeAnalysis,
+} from '../engine/lattice';
 import { BreachChallenge } from './BreachChallenge';
 import { labAudio } from '../utils/audio';
 import type { InterferenceStage } from './Scene3D';
@@ -67,6 +71,10 @@ interface StationsDockProps {
   onToggleGoodBasis: () => void;
   onToggleBadBasis: () => void;
   onApplyPreset: (presetId: string) => void;
+  visitedLessons: number[];
+  quizAnswers: Record<number, number>;
+  onSelectQuizAnswer: (step: number, optionIndex: number) => void;
+  onOpenSummary: () => void;
 }
 
 const STAGE_LABELS: Record<InterferenceStage, string> = {
@@ -107,12 +115,21 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   onToggleGoodBasis,
   onToggleBadBasis,
   onApplyPreset,
+  visitedLessons,
+  quizAnswers,
+  onSelectQuizAnswer,
+  onOpenSummary,
 }) => {
   const panel = useRef<HTMLDivElement>(null);
   const [stationsOpen, setStationsOpen] = useState(false);
   const [showMath, setShowMath] = useState(false);
-  const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
   const [showBenchmark, setShowBenchmark] = useState(false);
+
+  const quizCorrectCount = BRIEFING_CARDS.reduce(
+    (sum, c) => (quizAnswers[c.step] === c.correctIndex ? sum + 1 : sum),
+    0
+  );
+  const latticeZeroNoise = analyzeLattice3D(skewness, 0, [1, 0, 1], noiseSeed);
 
   const stationMeta = STATIONS.find((s) => s.id === selectedStation) ?? STATIONS[0];
   const isShor = stationMeta.focus === 'SHOR_ZONE';
@@ -207,7 +224,17 @@ export const StationsDock: React.FC<StationsDockProps> = ({
 
       {/* Scrollable Context Dock */}
       {mode === 'BRIEFING' && (
-
+        <div className="border-b border-[#272C36]">
+          <div className="flex items-center justify-between px-3 pt-2 font-mono text-[10px] text-slate-400">
+            <span>Progress: {visitedLessons.length}/5 lessons · Quiz: {quizCorrectCount}/5</span>
+            <button
+              type="button"
+              onClick={onOpenSummary}
+              className="text-cyan-300 hover:underline"
+            >
+              Summary
+            </button>
+          </div>
             <div className="steps flex items-center justify-between gap-1 px-3 py-2">
               <button
                 type="button"
@@ -218,16 +245,27 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 <ChevronLeft className="h-3.5 w-3.5" /> Back
               </button>
               <div className="flex gap-1.5">
-                {BRIEFING_CARDS.map((c, idx) => (
-                  <button
-                    key={c.step} aria-label={`Lesson ${idx + 1}: ${c.title}`} aria-current={idx === briefingStep ? 'step' : undefined}
-                    type="button"
-                    onClick={() => onChangeBriefingStep(idx)}
-                    className={`h-7 w-6 rounded-sm transition ${
-                      idx === briefingStep ? 'bg-cyan-400 text-black' : 'bg-[#272C36] hover:bg-slate-600'
-                    }`}
-                  >{idx + 1}</button>
-                ))}
+                {BRIEFING_CARDS.map((c, idx) => {
+                  const visited = visitedLessons.includes(idx);
+                  return (
+                    <button
+                      key={c.step}
+                      aria-label={`Lesson ${idx + 1}: ${c.title}`}
+                      aria-current={idx === briefingStep ? 'step' : undefined}
+                      type="button"
+                      onClick={() => onChangeBriefingStep(idx)}
+                      className={`relative h-7 w-6 rounded-sm font-mono text-xs transition ${
+                        idx === briefingStep
+                          ? 'bg-cyan-400 font-bold text-black'
+                          : visited
+                            ? 'border border-emerald-500/40 bg-[#1B2A24] text-emerald-200'
+                            : 'bg-[#272C36] text-slate-300 hover:bg-slate-600'
+                      }`}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
               </div>
               <button
                 type="button"
@@ -238,6 +276,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 {briefingStep === BRIEFING_CARDS.length - 1 ? 'Lab' : 'Next'} <ChevronRight className="h-3.5 w-3.5" />
               </button>
             </div>
+        </div>
       )}
       {mode === 'LAB' && (
         <div className="flex gap-2 p-2">
@@ -429,7 +468,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                       onClick={() => {
                         if (idx === currentCard.correctIndex) labAudio.pulseSuccess();
                         else labAudio.alertBreach();
-                        setQuizAnswers((prev) => ({ ...prev, [currentCard.step]: idx }));
+                        onSelectQuizAnswer(currentCard.step, idx);
                       }}
                       className={`w-full rounded border px-2.5 py-1.5 text-left text-[11px] transition ${cls}`}
                     >
@@ -755,6 +794,40 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                   <div className="text-[9px] text-slate-400">SKEW DEFECT δ(B′)</div>
                   <div className="font-bold text-amber-300">
                     {lattice.orthogonalityDefectBad.toFixed(1)}×
+                  </div>
+                </div>
+              </div>
+
+              {/* Before-and-After LWE Noise Comparison */}
+              <div className="mt-2.5 rounded border border-[#272C36] bg-[#14171D] p-2.5 font-mono text-[10px]">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-slate-300">BEFORE vs. AFTER NOISE (SKEW {skewness}%)</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChangeLattice(skewness, noiseLevel > 0.05 ? 0 : 0.72, noiseSeed, 'NOISE_CLOSEUP')
+                    }
+                    className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] text-cyan-300 hover:bg-cyan-500/20"
+                  >
+                    {noiseLevel > 0.05 ? 'Test Zero Noise' : 'Restore 0.72 Noise'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="rounded border border-[#272C36] bg-[#0E1116] p-1.5">
+                    <div className="text-[9px] text-slate-400">BEFORE (e = 0.00)</div>
+                    <div className="mt-0.5 text-red-400">
+                      Public err: {latticeZeroNoise.badRecoveryErrorDistance.toFixed(2)} u
+                    </div>
+                  </div>
+                  <div className="rounded border border-[#272C36] bg-[#0E1116] p-1.5">
+                    <div className="text-[9px] text-slate-400">AFTER (e = {noiseLevel.toFixed(2)})</div>
+                    <div
+                      className={`mt-0.5 ${
+                        lattice.badRecoverySucceeded ? 'text-red-400' : 'text-emerald-400'
+                      }`}
+                    >
+                      Public err: {lattice.badRecoveryErrorDistance.toFixed(2)} u
+                    </div>
                   </div>
                 </div>
               </div>
