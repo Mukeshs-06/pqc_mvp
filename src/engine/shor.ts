@@ -9,6 +9,9 @@ export interface ShorPreset {
 
 export interface QftPoint {
   k: number;
+  amplitudeRe: number;
+  amplitudeIm: number;
+  phaseRad: number;
   probability: number;
   isPeak: boolean;
 }
@@ -403,7 +406,14 @@ export function runShorSimulation(N: number, a: number, requestedQ?: number): Sh
       truePeriod: null,
       classicalShortcutFactors: f,
       modularSequence,
-      qftSpectrum: Array.from({ length: Q }, (_, k) => ({ k, probability: 1 / Q, isPeak: false })),
+      qftSpectrum: Array.from({ length: Q }, (_, k) => ({
+        k,
+        amplitudeRe: 1 / Math.sqrt(Q),
+        amplitudeIm: 0,
+        phaseRad: 0,
+        probability: 1 / Q,
+        isPeak: false,
+      })),
       peakIndices: [],
       factors: f,
       failureReason: null,
@@ -422,7 +432,14 @@ export function runShorSimulation(N: number, a: number, requestedQ?: number): Sh
       truePeriod: null,
       classicalShortcutFactors: null,
       modularSequence,
-      qftSpectrum: Array.from({ length: Q }, (_, k) => ({ k, probability: 1 / Q, isPeak: false })),
+      qftSpectrum: Array.from({ length: Q }, (_, k) => ({
+        k,
+        amplitudeRe: 1 / Math.sqrt(Q),
+        amplitudeIm: 0,
+        phaseRad: 0,
+        probability: 1 / Q,
+        isPeak: false,
+      })),
       peakIndices: [],
       factors: null,
       failureReason: 'Order r exceeds simulation limit.',
@@ -464,7 +481,14 @@ export function runShorSimulation(N: number, a: number, requestedQ?: number): Sh
   const qftSpectrum: QftPoint[] = rawProbs.map((probability, k) => {
     const isPeak = probability >= peakThreshold && k > 0;
     if (isPeak) peakIndices.push(k);
-    return { k, probability, isPeak };
+    return {
+      k,
+      amplitudeRe: re[k],
+      amplitudeIm: im[k],
+      phaseRad: Math.atan2(im[k], re[k]),
+      probability,
+      isPeak,
+    };
   });
 
   const { factors, failureReason } = extractFactorsFromPeriod(a, N, r);

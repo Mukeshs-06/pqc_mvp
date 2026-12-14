@@ -44,7 +44,7 @@ import { labAudio } from '../utils/audio';
 import type { GraphicsQuality, InterferenceStage } from './Scene3D';
 import type { LatticeInspectMode } from '../data/demoTimeline';
 
-export type AppMode = 'BRIEFING' | 'LAB' | 'CHALLENGE';
+export type AppMode = 'BRIEFING' | 'LAB' | 'CHALLENGE' | 'ARCADE';
 
 export interface SimEventEntry {
   time: string;

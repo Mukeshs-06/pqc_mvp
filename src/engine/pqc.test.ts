@@ -23,6 +23,12 @@ describe('Shor & QFT Engine (Standard + Large Datasets)', () => {
     expect(res.factors).toEqual([3, 7]);
     const totalProb = res.qftSpectrum.reduce((sum, pt) => sum + pt.probability, 0);
     expect(totalProb).toBeCloseTo(1, 5);
+    // Verify complex statevector norm^2 matches probability
+    const p11 = res.qftSpectrum[11];
+    expect(p11.amplitudeRe * p11.amplitudeRe + p11.amplitudeIm * p11.amplitudeIm).toBeCloseTo(
+      p11.probability,
+      8
+    );
   });
 
   it('scales cleanly via O(Q log Q) FFT to large semiprimes N=143 (Q=256) and N=221 (Q=512)', () => {

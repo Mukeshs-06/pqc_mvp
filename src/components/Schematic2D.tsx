@@ -139,7 +139,7 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
           </text>
         </svg>
 
-        <div className="mt-3 grid grid-cols-2 gap-2 font-mono text-xs">
+        <div className="mt-3 grid grid-cols-3 gap-2 font-mono text-xs">
           <div className="rounded border border-[#272C36] bg-[#0E1116] p-2.5">
             <div className="text-[10px] text-slate-400">DETECTED PERIOD (r)</div>
             <div className="mt-1 text-base font-bold text-cyan-400">
@@ -150,6 +150,18 @@ export const Schematic2D: React.FC<Schematic2DProps> = ({
             <div className="text-[10px] text-slate-400">EXTRACTED FACTORS</div>
             <div className="mt-1 text-base font-bold text-emerald-400">
               {shorResult.factors ? `${shorResult.factors[0]} × ${shorResult.factors[1]}` : 'Try another base a'}
+            </div>
+          </div>
+          <div className="rounded border border-[#272C36] bg-[#0E1116] p-2.5">
+            <div className="text-[10px] text-slate-400">PEAK STATEVECTOR</div>
+            <div className="mt-1 text-[11px] font-semibold text-amber-300">
+              {(() => {
+                const k0 = shorResult.peakIndices[0];
+                const pt = k0 !== undefined ? shorResult.qftSpectrum[k0] : null;
+                if (!pt) return 'Uniform';
+                const deg = Math.round((pt.phaseRad * 180) / Math.PI);
+                return `${pt.amplitudeRe.toFixed(2)}${pt.amplitudeIm >= 0 ? '+' : ''}${pt.amplitudeIm.toFixed(2)}i (${deg}°)`;
+              })()}
             </div>
           </div>
         </div>

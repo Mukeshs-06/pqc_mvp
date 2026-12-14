@@ -40,6 +40,7 @@ import {
 } from './engine/lattice';
 import type { GraphicsQuality, InterferenceStage } from './components/Scene3D';
 import { Schematic2D } from './components/Schematic2D';
+import { QuantumArcade } from './components/QuantumArcade';
 import { StationsDock, type AppMode, type SimEventEntry } from './components/StationsDock';
 import { LabManualModal } from './components/LabManualModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -570,10 +571,12 @@ export function App() {
         data-mode={mode}
         aria-label="Simulation"
         className={`viewport relative shrink-0 overflow-hidden ${
-          presentationFullscreen ? 'h-full w-full flex-1' : 'h-[46vh] lg:h-full lg:flex-1'
+          presentationFullscreen || mode === 'ARCADE' ? 'h-full w-full flex-1' : 'h-[46vh] lg:h-full lg:flex-1'
         }`}
       >
-        {viewType === '3D' ? (
+        {mode === 'ARCADE' ? (
+          <QuantumArcade onJumpToLab={() => changeMode('LAB')} />
+        ) : viewType === '3D' ? (
           <ErrorBoundary fallback={schematicFallback}>
             <Suspense
               fallback={
@@ -669,7 +672,7 @@ export function App() {
               PQC LAB
             </span>
             <span className="h-3 w-[1px] bg-[#272C36]" />
-            {(['BRIEFING', 'LAB', 'CHALLENGE'] as AppMode[]).map((m, idx) => (
+            {(['BRIEFING', 'LAB', 'CHALLENGE', 'ARCADE'] as AppMode[]).map((m, idx) => (
               <button
                 key={m}
                 type="button"
@@ -684,7 +687,7 @@ export function App() {
                     : 'text-slate-400 hover:text-slate-100'
                 }`}
               >
-                {['Guide', 'Lab', 'Challenge'][idx]}
+                {['Guide', 'Lab', 'Challenge', 'Game'][idx]}
               </button>
             ))}
             <span className="h-3 w-[1px] bg-[#272C36]" />
@@ -865,7 +868,7 @@ export function App() {
         )}
 
         {/* Bottom-Left Camera Jump Bar + Reset Camera (3D Mode) */}
-        {viewType === '3D' && (
+        {viewType === '3D' && mode !== 'ARCADE' && (
           <div className="camera-nav absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded border border-[#272C36] bg-[#14171D]/90 p-1 shadow-lg">
             {(
               [
@@ -1012,7 +1015,7 @@ export function App() {
         </div>
       )}
 
-      {!presentationFullscreen && (
+      {!presentationFullscreen && mode !== 'ARCADE' && (
         <div className={tourActive ? 'hidden lg:flex lg:h-full' : 'flex min-h-0 flex-1 lg:h-full lg:flex-none'}>
         <StationsDock
           onModeChange={changeMode}
