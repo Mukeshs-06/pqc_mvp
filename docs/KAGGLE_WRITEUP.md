@@ -2,8 +2,8 @@
 
 > **Checklist before submitting on Kaggle:**
 > 1. Select **Track 4: Post-Quantum Cryptography (PQC)**.
-> 2. Replace `[FILL IN ...]` placeholders below (body is ~365 words, well under the **500-word** cap).
-> 3. Attach a **Cover Image**, `notebooks/pqc_spatial_simulation.ipynb` in **Project Files**, your `<= 3 min` YouTube walkthrough in Media Gallery, and your live Vercel URL + GitHub repo (`https://github.com/Mukeshs-06/pqc_mvp`).
+> 2. Replace `[FILL IN ...]` placeholders below (body is ~370 words, well under the **500-word** cap).
+> 3. Attach `docs/cover.png` as **Cover Image**, `notebooks/pqc_spatial_simulation.ipynb` in **Project Files**, your `<= 3 min` YouTube walkthrough in **Media Gallery**, and **Public Project Link:** `https://pqc-mvp.vercel.app/` + `https://github.com/Mukeshs-06/pqc_mvp`.
 
 ---
 
@@ -14,6 +14,8 @@
 **Team Members:** [FILL IN ALL REGISTERED TEAM MEMBERS]  
 **Institution:** [FILL IN COLLEGE NAME]  
 **Selected Track:** Track 4: Post-Quantum Cryptography (PQC)  
+**Live Interactive App:** https://pqc-mvp.vercel.app/  
+**GitHub Repository:** https://github.com/Mukeshs-06/pqc_mvp  
 **Submission Format:** Interactive Web App (React + Three.js + TypeScript, deployed via Vercel) paired with an executable companion Jupyter Notebook (`ipywidgets` + Plotly + Monte Carlo experiments).
 
 ### Problem Statement & Solution Summary

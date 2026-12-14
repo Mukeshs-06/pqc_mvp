@@ -1,5 +1,6 @@
 # PQC Spatial Lab — Shor's QFT vs. 3D Lattice Cryptography
 
+**Live Interactive Demo:** [https://pqc-mvp.vercel.app/](https://pqc-mvp.vercel.app/)  
 **Track 4: Post-Quantum Cryptography (PQC)** | *Quantum-Learn-A-Thon (`Intrino × SCOPE × TRC × VIT Chennai`)*
 
 An interactive **3D Spatial Digital Twin** built with React, TypeScript, Tailwind CSS, and Three.js (`@react-three/fiber`) to teach beginners and engineers **why classical Cloud GPUs stall on RSA-2048**, how **Shor’s QFT + Continued Fractions** solves period-finding via wave interference, and why **high-dimensional Lattice Geometry + LWE Noise (NIST ML-KEM-768)** resists quantum computers.
