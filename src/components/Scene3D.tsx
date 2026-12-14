@@ -1,13 +1,23 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { GizmoHelper, GizmoViewport, Html, Line, OrbitControls, Text } from '@react-three/drei';
+import {
+  ContactShadows,
+  GizmoHelper,
+  GizmoViewport,
+  Html,
+  Line,
+  OrbitControls,
+  Text,
+} from '@react-three/drei';
 import * as THREE from 'three';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import type { LatticeAnalysis, Vec3 } from '../engine/lattice';
 import type { ShorSimulationResult } from '../engine/shor';
 import type { CameraFocus, StationId } from '../data/curriculum';
+import type { LatticeInspectMode } from '../data/demoTimeline';
 
 export type InterferenceStage = 1 | 2 | 3 | 4;
+export type GraphicsQuality = 'LOW' | 'MEDIUM' | 'HIGH' | 'ULTRA';
 
 interface Scene3DProps {
   shorResult: ShorSimulationResult;
@@ -24,6 +34,9 @@ interface Scene3DProps {
   hideHtmlOverlays?: boolean;
   onDragTargetOffset: (offset: Vec3) => void;
   reducedMotion?: boolean;
+  inspectMode?: LatticeInspectMode;
+  graphicsQuality?: GraphicsQuality;
+  autoOrbitDemo?: boolean;
 }
 
 const LATTICE_CENTER: [number, number, number] = [5.2, 2.5, 0];
@@ -44,14 +57,96 @@ const CAMERA_PRESETS: Record<CameraFocus, { pos: [number, number, number]; targe
   NOISE_CLOSEUP: { pos: [8.8, 4.8, 6.4], target: [6.4, 2.8, 1.2] },
 };
 
+const QUALITY_CONFIG: Record<
+  GraphicsQuality,
+  { dpr: [number, number]; shadows: boolean; shadowSize: number; particles: number; contactShadows: boolean }
+> = {
+  LOW: { dpr: [1, 1], shadows: false, shadowSize: 512, particles: 12, contactShadows: false },
+  MEDIUM: { dpr: [1, 1.25], shadows: true, shadowSize: 512, particles: 20, contactShadows: false },
+  HIGH: { dpr: [1, 1.5], shadows: true, shadowSize: 1024, particles: 30, contactShadows: true },
+  ULTRA: { dpr: [1, 2], shadows: true, shadowSize: 2048, particles: 42, contactShadows: true },
+};
+
+function createOpticalBreadboardTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#333b48';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle brushed streaks
+  for (let y = 0; y < 256; y += 2) {
+    ctx.fillStyle = y % 4 === 0 ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.03)';
+    ctx.fillRect(0, y, 256, 1);
+  }
+
+  // Precision M6 tapped optical mounting holes
+  ctx.fillStyle = '#141921';
+  for (let x = 16; x < 256; x += 32) {
+    for (let y = 16; y < 256; y += 32) {
+      ctx.beginPath();
+      ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 2);
+  return tex;
+}
+
+function createConcreteFloorTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#cfd5df';
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Subtle concrete grain
+  for (let i = 0; i < 900; i++) {
+    const x = (i * 73) % 256;
+    const y = (i * 137) % 256;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(15,23,42,0.03)' : 'rgba(255,255,255,0.06)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Architectural slab seam
+  ctx.strokeStyle = 'rgba(100,116,139,0.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(0, 0, 256, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(12, 10);
+  return tex;
+}
+
 function CameraController({
   focus,
   trigger,
   isDraggingTarget,
+  autoOrbitDemo,
+  reducedMotion,
 }: {
   focus: CameraFocus;
   trigger: number;
   isDraggingTarget: boolean;
+  autoOrbitDemo?: boolean;
+  reducedMotion?: boolean;
 }) {
   const controlsRef = useRef<OrbitControlsImpl | null>(null);
   const { camera } = useThree();
@@ -67,17 +162,19 @@ function CameraController({
   }, [focus, trigger]);
 
   useFrame((_, delta) => {
-    if (!isAnimating.current || !controlsRef.current || isDraggingTarget) return;
-    const step = 1 - Math.exp(-4.5 * delta);
-    camera.position.lerp(desiredPos.current, step);
-    controlsRef.current.target.lerp(desiredTarget.current, step);
-    controlsRef.current.update();
+    if (!controlsRef.current || isDraggingTarget) return;
+    if (isAnimating.current) {
+      const step = reducedMotion ? 1 : 1 - Math.exp(-4.2 * delta);
+      camera.position.lerp(desiredPos.current, step);
+      controlsRef.current.target.lerp(desiredTarget.current, step);
+      controlsRef.current.update();
 
-    if (
-      camera.position.distanceTo(desiredPos.current) < 0.05 &&
-      controlsRef.current.target.distanceTo(desiredTarget.current) < 0.05
-    ) {
-      isAnimating.current = false;
+      if (
+        camera.position.distanceTo(desiredPos.current) < 0.06 &&
+        controlsRef.current.target.distanceTo(desiredTarget.current) < 0.06
+      ) {
+        isAnimating.current = false;
+      }
     }
   });
 
@@ -88,6 +185,8 @@ function CameraController({
       enabled={!isDraggingTarget}
       enableDamping
       dampingFactor={0.07}
+      autoRotate={Boolean(autoOrbitDemo && !reducedMotion)}
+      autoRotateSpeed={0.55}
       minDistance={3.5}
       maxDistance={28}
       maxPolarAngle={Math.PI / 2 - 0.05}
@@ -115,12 +214,7 @@ function VectorArrow({
     const dir = e.clone().sub(s);
     const len = dir.length();
     if (len < 0.001) {
-      return {
-        mid: start,
-        length: 0,
-        quaternion: new THREE.Quaternion(),
-        tipPos: end,
-      };
+      return { mid: start, length: 0, quaternion: new THREE.Quaternion(), tipPos: end };
     }
     const normDir = dir.clone().normalize();
     const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normDir);
@@ -143,11 +237,11 @@ function VectorArrow({
     <group>
       <mesh position={mid} quaternion={quaternion}>
         <cylinderGeometry args={[radius, radius, length, 10]} />
-        <meshStandardMaterial color={color} roughness={0.35} metalness={0.3} />
+        <meshStandardMaterial color={color} roughness={0.32} metalness={0.4} />
       </mesh>
       <mesh position={tipPos} quaternion={quaternion}>
         <coneGeometry args={[radius * 2.4, Math.min(0.24, length * 0.45 + 0.12), 12]} />
-        <meshStandardMaterial color={color} roughness={0.3} metalness={0.4} />
+        <meshStandardMaterial color={color} roughness={0.28} metalness={0.45} />
       </mesh>
     </group>
   );
@@ -157,6 +251,7 @@ function StationBadge({
   position,
   code,
   active,
+  hovered,
   dotColor,
   onClick,
   hidden,
@@ -164,6 +259,7 @@ function StationBadge({
   position: [number, number, number];
   code: string;
   active: boolean;
+  hovered?: boolean;
   dotColor: string;
   onClick: () => void;
   hidden?: boolean;
@@ -174,10 +270,9 @@ function StationBadge({
       <button
         type="button"
         onClick={onClick}
-        aria-pressed={active}
-        className={`station-badge flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider shadow-md transition ${
-          active
-            ? 'border-cyan-400 bg-[#14171D] text-white ring-1 ring-cyan-400/40'
+        className={`flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider shadow-md transition ${
+          active || hovered
+            ? 'border-cyan-400 bg-[#14171D] text-white ring-1 ring-cyan-400/50'
             : 'border-[#333A46] bg-[#14171D]/85 text-slate-300 opacity-85 hover:border-slate-400 hover:opacity-100'
         }`}
       >
@@ -188,7 +283,63 @@ function StationBadge({
   );
 }
 
-function LabFacilityEnvironment() {
+/**
+ * Animated directional particles flowing along optical conduits between components.
+ */
+function DataFlowParticles({
+  paths,
+  count,
+  color,
+  reducedMotion,
+}: {
+  paths: Array<{ start: Vec3; end: Vec3 }>;
+  count: number;
+  color: string;
+  reducedMotion?: boolean;
+}) {
+  const meshRef = useRef<THREE.InstancedMesh | null>(null);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  useFrame(({ clock }) => {
+    const mesh = meshRef.current;
+    if (!mesh || paths.length === 0) return;
+    const t = reducedMotion ? 0.35 : clock.getElapsedTime() * 0.48;
+
+    for (let i = 0; i < count; i++) {
+      const path = paths[i % paths.length];
+      const frac = (t + i / count) % 1;
+      const x = path.start[0] + (path.end[0] - path.start[0]) * frac;
+      const y =
+        path.start[1] +
+        (path.end[1] - path.start[1]) * frac +
+        Math.sin(frac * Math.PI) * 0.25;
+      const z = path.start[2] + (path.end[2] - path.start[2]) * frac;
+      dummy.position.set(x, y, z);
+      dummy.scale.setScalar(0.85 + Math.sin(frac * Math.PI) * 0.4);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+
+  return (
+    <instancedMesh ref={meshRef} args={[undefined, undefined, count]}>
+      <sphereGeometry args={[0.048, 8, 8]} />
+      <meshStandardMaterial
+        color={color}
+        emissive={color}
+        emissiveIntensity={0.85}
+        roughness={0.2}
+      />
+    </instancedMesh>
+  );
+}
+
+function LabFacilityEnvironment({
+  floorTexture,
+}: {
+  floorTexture: THREE.CanvasTexture | null;
+}) {
   const safetyLines: Array<[number, number, number][]> = [
     [
       [-13.5, 0.01, -5.2],
@@ -205,20 +356,36 @@ function LabFacilityEnvironment() {
 
   return (
     <group>
-      {/* Concrete lab floor */}
+      {/* Concrete lab floor with procedural texture */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-1, 0, 0]} receiveShadow>
         <planeGeometry args={[52, 40]} />
-        <meshStandardMaterial color="#cfd5df" roughness={0.85} metalness={0.05} />
+        <meshStandardMaterial
+          map={floorTexture}
+          color="#cfd5df"
+          roughness={0.82}
+          metalness={0.08}
+        />
       </mesh>
 
       <gridHelper args={[42, 42, '#9aa4b2', '#bcc4cf']} position={[-1, 0.005, 0]} />
 
-      {/* Yellow industrial safety markings */}
       {safetyLines.map((pts, idx) => (
         <Line key={idx} points={pts} color="#eab308" lineWidth={2} />
       ))}
 
-      {/* Floor station markings embedded on concrete */}
+      {/* Inter-bay optical data conduit along floor */}
+      <Line
+        points={[
+          [-2.3, 0.03, 0],
+          [0.5, 0.03, 0],
+        ]}
+        color="#00d4ff"
+        lineWidth={2}
+        dashed
+        dashSize={0.25}
+        gapSize={0.15}
+      />
+
       <Text
         position={[-7.2, 0.02, 3.8]}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -245,42 +412,38 @@ function LabFacilityEnvironment() {
         <group key={idx} position={[xPos, 0, 0]}>
           <mesh position={[0, 3.2, -4.6]} castShadow>
             <boxGeometry args={[0.16, 6.4, 0.16]} />
-            <meshStandardMaterial color="#475569" roughness={0.5} metalness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.65} />
           </mesh>
           <mesh position={[0, 3.2, 4.6]} castShadow>
             <boxGeometry args={[0.16, 6.4, 0.16]} />
-            <meshStandardMaterial color="#475569" roughness={0.5} metalness={0.6} />
+            <meshStandardMaterial color="#475569" roughness={0.45} metalness={0.65} />
           </mesh>
         </group>
       ))}
       <mesh position={[-1, 6.3, -4.6]}>
         <boxGeometry args={[23.2, 0.2, 0.2]} />
-        <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.65} />
+        <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.7} />
       </mesh>
       <mesh position={[-1, 6.3, 4.6]}>
         <boxGeometry args={[23.2, 0.2, 0.2]} />
-        <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.65} />
+        <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.7} />
       </mesh>
 
-      {/* Lab storage rack */}
+      {/* Lab instrumentation cabinet */}
       <group position={[-11.8, 0, -4.0]}>
         <mesh position={[0, 0.85, 0]} castShadow>
           <boxGeometry args={[2.2, 1.7, 0.7]} />
-          <meshStandardMaterial color="#3b82f6" roughness={0.6} metalness={0.2} />
+          <meshStandardMaterial color="#2563eb" roughness={0.45} metalness={0.35} />
         </mesh>
         <mesh position={[0, 1.75, 0]}>
           <boxGeometry args={[2.3, 0.08, 0.78]} />
-          <meshStandardMaterial color="#94a3b8" roughness={0.4} metalness={0.6} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.35} metalness={0.7} />
         </mesh>
       </group>
     </group>
   );
 }
 
-/**
- * Instanced 64-bar 3D QFT spectrum — displays ALL 64 computational basis states
- * with zero missing peaks, animated smoothly across the 4 quantum interference stages.
- */
 function InstancedQftBars({
   shorResult,
   interferenceStage,
@@ -328,7 +491,6 @@ function InstancedQftBars({
     for (let k = 0; k < Q; k++) {
       const pt = shorResult.qftSpectrum[k];
       const prev = currentHeights.current[k];
-      // Animate destructive phase ripple on non-peak bars during Stage 3 interference
       const waveCancellationOffset =
         !reducedMotion && interferenceStage === 3 && !pt.isPeak && k > 0
           ? Math.abs(Math.sin(t * 4.5 + k * 0.75)) * 0.12
@@ -360,7 +522,6 @@ function InstancedQftBars({
       }
       mesh.setColorAt(k, colorObj);
 
-      // Floating phase interference wave beads above the 64 bars
       if (wave) {
         const r = shorResult.truePeriod ?? 6;
         const phaseAmp =
@@ -392,11 +553,11 @@ function InstancedQftBars({
     <group>
       <instancedMesh ref={meshRef} args={[undefined, undefined, 64]} castShadow>
         <boxGeometry args={[0.058, 1, 0.48]} />
-        <meshStandardMaterial roughness={0.3} metalness={0.35} />
+        <meshStandardMaterial roughness={0.28} metalness={0.42} />
       </instancedMesh>
       <instancedMesh ref={phaseWaveRef} args={[undefined, undefined, 64]}>
         <sphereGeometry args={[0.032, 8, 8]} />
-        <meshStandardMaterial roughness={0.2} metalness={0.3} />
+        <meshStandardMaterial roughness={0.2} metalness={0.35} />
       </instancedMesh>
     </group>
   );
@@ -410,6 +571,9 @@ function ShorZone({
   onSelectStation,
   hideHtmlOverlays,
   reducedMotion,
+  breadboardTexture,
+  particleCount,
+  dimmed,
 }: {
   shorResult: ShorSimulationResult;
   interferenceStage: InterferenceStage;
@@ -418,8 +582,14 @@ function ShorZone({
   onSelectStation: (id: StationId) => void;
   hideHtmlOverlays?: boolean;
   reducedMotion?: boolean;
+  breadboardTexture: THREE.CanvasTexture | null;
+  particleCount: number;
+  dimmed?: boolean;
 }) {
   const pulseRef = useRef<THREE.Mesh | null>(null);
+  const fanRef = useRef<THREE.Group | null>(null);
+  const [hoveredStation, setHoveredStation] = useState<StationId | null>(null);
+
   const isZoneFocused =
     selectedStation === 'GPU-RIG' ||
     selectedStation === 'RSA-MOD' ||
@@ -427,63 +597,174 @@ function ShorZone({
     selectedStation === 'PERIOD-R';
 
   useFrame(({ clock }) => {
-    if (pulseRef.current && !reducedMotion) {
-      pulseRef.current.rotation.y = clock.getElapsedTime() * 0.9;
-    }
+    if (reducedMotion) return;
+    const t = clock.getElapsedTime();
+    if (pulseRef.current) pulseRef.current.rotation.y = t * 0.9;
+    if (fanRef.current) fanRef.current.rotation.y = t * 5.0;
   });
+
+  if (dimmed) return null;
 
   return (
     <group position={[-7.2, 0, 0]}>
       {/* Optical Bench Pedestal */}
       <mesh position={[0, 0.45, 0]} receiveShadow castShadow>
         <boxGeometry args={[10.4, 0.9, 5.2]} />
-        <meshStandardMaterial color={isZoneFocused ? '#3f4959' : '#313946'} roughness={0.5} metalness={0.35} />
+        <meshStandardMaterial color={isZoneFocused ? '#3f4959' : '#313946'} roughness={0.45} metalness={0.45} />
       </mesh>
       <mesh position={[0, 0.92, 0]} receiveShadow>
         <boxGeometry args={[10.1, 0.06, 4.9]} />
-        <meshStandardMaterial color="#4b5563" roughness={0.4} metalness={0.5} />
+        <meshStandardMaterial
+          map={breadboardTexture}
+          color="#556173"
+          roughness={0.35}
+          metalness={0.62}
+        />
       </mesh>
 
-      {/* Station 1: Cloud GPU Cluster Rack */}
-      <group position={[-3.7, 0.95, 0]} onClick={() => onSelectStation('GPU-RIG')}>
+      {/* Optical bus rails connecting GPU -> RSA Ring -> QFT */}
+      <Line
+        points={[
+          [-3.0, 1.4, 0],
+          [-2.3, 1.55, 0],
+          [-0.45, 1.55, 0],
+          [0.0, 1.15, 0],
+        ]}
+        color="#38bdf8"
+        lineWidth={1.6}
+      />
+
+      {/* Directional particles flowing into QFT */}
+      <DataFlowParticles
+        paths={[
+          { start: [-3.0, 1.45, 0], end: [-1.4, 1.55, 0] },
+          { start: [-1.4, 1.55, 0], end: [0.3, 1.2, 0] },
+        ]}
+        count={Math.max(6, Math.floor(particleCount / 2))}
+        color="#00d4ff"
+        reducedMotion={reducedMotion}
+      />
+
+      {/* Station 1: Detailed Cloud GPU Cluster Rack with spinning top cooling turbine */}
+      <group
+        position={[-3.7, 0.95, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectStation('GPU-RIG');
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHoveredStation('GPU-RIG');
+        }}
+        onPointerOut={() => setHoveredStation(null)}
+      >
         <mesh position={[0, 0.95, 0]} castShadow>
           <boxGeometry args={[1.4, 1.9, 1.6]} />
-          <meshStandardMaterial color="#334155" roughness={0.45} metalness={0.45} />
+          <meshStandardMaterial color="#273244" roughness={0.38} metalness={0.6} />
         </mesh>
+        {/* Brushed aluminum side rails */}
+        <mesh position={[-0.72, 0.95, 0]}>
+          <boxGeometry args={[0.06, 1.94, 1.64]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.8} />
+        </mesh>
+        <mesh position={[0.72, 0.95, 0]}>
+          <boxGeometry args={[0.06, 1.94, 1.64]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.8} />
+        </mesh>
+        {/* Top spinning cooling fan */}
+        <group ref={fanRef} position={[0, 1.92, 0]}>
+          <mesh>
+            <cylinderGeometry args={[0.45, 0.45, 0.04, 18]} />
+            <meshStandardMaterial color="#1e293b" roughness={0.4} metalness={0.7} />
+          </mesh>
+          <mesh>
+            <boxGeometry args={[0.78, 0.05, 0.08]} />
+            <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.8} />
+          </mesh>
+          <mesh rotation={[0, Math.PI / 2, 0]}>
+            <boxGeometry args={[0.78, 0.05, 0.08]} />
+            <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.8} />
+          </mesh>
+        </group>
         {[0.4, 0.8, 1.2, 1.6].map((y, idx) => (
           <mesh key={idx} position={[0, y, 0.82]}>
             <boxGeometry args={[1.05, 0.08, 0.03]} />
             <meshStandardMaterial
               color={idx === 0 ? '#ef4444' : '#f59e0b'}
               emissive={idx === 0 ? '#ef4444' : '#f59e0b'}
-              emissiveIntensity={0.6}
+              emissiveIntensity={0.7}
             />
           </mesh>
         ))}
+        {(selectedStation === 'GPU-RIG' || hoveredStation === 'GPU-RIG') && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, 0]}>
+            <ringGeometry args={[1.08, 1.18, 32]} />
+            <meshBasicMaterial color="#00d4ff" side={THREE.DoubleSide} />
+          </mesh>
+        )}
         <StationBadge
-          position={[0, 2.35, 0]}
+          position={[0, 2.38, 0]}
           code="GPU-01 · STALL"
           active={selectedStation === 'GPU-RIG'}
+          hovered={hoveredStation === 'GPU-RIG'}
           dotColor="#f59e0b"
           onClick={() => onSelectStation('GPU-RIG')}
           hidden={hideHtmlOverlays}
         />
       </group>
 
-      {/* Station 2: Modular Arithmetic Ring a^x mod N */}
-      <group position={[-1.4, 1.55, 0]} onClick={() => onSelectStation('RSA-MOD')}>
+      {/* Station 2: Machined Modular Arithmetic Ring a^x mod N */}
+      <group
+        position={[-1.4, 1.55, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectStation('RSA-MOD');
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHoveredStation('RSA-MOD');
+        }}
+        onPointerOut={() => setHoveredStation(null)}
+      >
         <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <torusGeometry args={[0.95, 0.08, 16, 40]} />
-          <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.75} />
+          <torusGeometry args={[0.95, 0.08, 16, 48]} />
+          <meshStandardMaterial color="#94a3b8" roughness={0.25} metalness={0.85} />
         </mesh>
+        {/* 12 perimeter tick markers */}
+        {Array.from({ length: 12 }).map((_, i) => {
+          const ang = (i / 12) * Math.PI * 2;
+          return (
+            <mesh key={i} position={[Math.cos(ang) * 0.95, 0, Math.sin(ang) * 0.95]}>
+              <sphereGeometry args={[0.045, 8, 8]} />
+              <meshStandardMaterial
+                color="#eab308"
+                emissive="#eab308"
+                emissiveIntensity={0.4}
+              />
+            </mesh>
+          );
+        })}
         <mesh ref={pulseRef}>
-          <boxGeometry args={[0.3, 0.3, 0.3]} />
-          <meshStandardMaterial color="#eab308" roughness={0.3} metalness={0.5} />
+          <octahedronGeometry args={[0.28, 0]} />
+          <meshStandardMaterial
+            color="#f59e0b"
+            emissive="#f59e0b"
+            emissiveIntensity={0.35}
+            roughness={0.25}
+            metalness={0.6}
+          />
         </mesh>
+        {(selectedStation === 'RSA-MOD' || hoveredStation === 'RSA-MOD') && (
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.55, 0]}>
+            <ringGeometry args={[1.05, 1.15, 32]} />
+            <meshBasicMaterial color="#00d4ff" side={THREE.DoubleSide} />
+          </mesh>
+        )}
         <StationBadge
           position={[0, 1.5, 0]}
           code={`RSA N=${shorResult.N}`}
           active={selectedStation === 'RSA-MOD'}
+          hovered={hoveredStation === 'RSA-MOD'}
           dotColor="#ef4444"
           onClick={() => onSelectStation('RSA-MOD')}
           hidden={hideHtmlOverlays}
@@ -491,10 +772,21 @@ function ShorZone({
       </group>
 
       {/* Station 3: Instanced 64-State QFT Interference Spectrum */}
-      <group position={[2.2, 0.96, 0]} onClick={() => onSelectStation('QFT-SPEC')}>
+      <group
+        position={[2.2, 0.96, 0]}
+        onClick={(e) => {
+          e.stopPropagation();
+          onSelectStation('QFT-SPEC');
+        }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHoveredStation('QFT-SPEC');
+        }}
+        onPointerOut={() => setHoveredStation(null)}
+      >
         <mesh position={[0, 0.04, 0]}>
           <boxGeometry args={[5.2, 0.08, 1.8]} />
-          <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.4} />
+          <meshStandardMaterial color="#1e293b" roughness={0.45} metalness={0.5} />
         </mesh>
         <InstancedQftBars
           shorResult={shorResult}
@@ -503,7 +795,7 @@ function ShorZone({
           reducedMotion={reducedMotion}
         />
         <StationBadge
-          position={[0, 3.0, 0]}
+          position={[0, 3.05, 0]}
           code={
             interferenceStage === 4 && measuredK !== null
               ? `SHOT k=${measuredK}`
@@ -512,6 +804,7 @@ function ShorZone({
                 : 'QFT-64'
           }
           active={selectedStation === 'QFT-SPEC' || selectedStation === 'PERIOD-R'}
+          hovered={hoveredStation === 'QFT-SPEC'}
           dotColor="#10b981"
           onClick={() => onSelectStation('QFT-SPEC')}
           hidden={hideHtmlOverlays}
@@ -521,13 +814,12 @@ function ShorZone({
   );
 }
 
-/**
- * Instanced 125-point 3D lattice grid (single WebGL draw call).
- */
 function InstancedLatticePoints({
   lattice,
+  inspectMode,
 }: {
   lattice: LatticeAnalysis;
+  inspectMode: LatticeInspectMode;
 }) {
   const meshRef = useRef<THREE.InstancedMesh | null>(null);
 
@@ -544,8 +836,12 @@ function InstancedLatticePoints({
         Math.abs(pt.position[1] - lattice.secretPoint[1]) < 1e-4 &&
         Math.abs(pt.position[2] - lattice.secretPoint[2]) < 1e-4;
 
-      const scale = pt.isOrigin ? 1.85 : isSecret ? 2.25 : 1.0;
-      dummy.position.set(wx, wy, wz);
+      // Apply Exploded or Cross-Section transformations cleanly
+      const explodedYOffset = inspectMode === 'EXPLODED' ? pt.coords[1] * 0.42 : 0;
+      const hiddenBySlice = inspectMode === 'CROSS_SECTION' && pt.coords[2] !== 0;
+
+      const scale = hiddenBySlice ? 0.001 : pt.isOrigin ? 1.85 : isSecret ? 2.25 : 1.0;
+      dummy.position.set(wx, wy + explodedYOffset, wz);
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(idx, dummy.matrix);
@@ -559,12 +855,12 @@ function InstancedLatticePoints({
 
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  }, [lattice]);
+  }, [lattice, inspectMode]);
 
   return (
     <instancedMesh ref={meshRef} args={[undefined, undefined, lattice.points.length]}>
       <sphereGeometry args={[0.068, 12, 12]} />
-      <meshStandardMaterial roughness={0.4} metalness={0.35} />
+      <meshStandardMaterial roughness={0.35} metalness={0.45} />
     </instancedMesh>
   );
 }
@@ -579,6 +875,11 @@ function LatticeZone({
   hideHtmlOverlays,
   onDragTargetOffset,
   setIsDraggingTarget,
+  breadboardTexture,
+  particleCount,
+  inspectMode,
+  reducedMotion,
+  dimmed,
 }: {
   lattice: LatticeAnalysis;
   selectedStation: StationId;
@@ -589,12 +890,18 @@ function LatticeZone({
   hideHtmlOverlays?: boolean;
   onDragTargetOffset: (offset: Vec3) => void;
   setIsDraggingTarget: (dragging: boolean) => void;
+  breadboardTexture: THREE.CanvasTexture | null;
+  particleCount: number;
+  inspectMode: LatticeInspectMode;
+  reducedMotion?: boolean;
+  dimmed?: boolean;
 }) {
   const originWorld = toWorldLattice([0, 0, 0]);
   const secretWorld = toWorldLattice(lattice.secretPoint);
   const targetWorld = toWorldLattice(lattice.targetPoint);
   const badRecoveryWorld = toWorldLattice(lattice.badBasisRecovery);
   const [dragging, setDragging] = useState(false);
+  const [hoveredTarget, setHoveredTarget] = useState(false);
 
   const isZoneFocused =
     selectedStation === 'BASIS-G' ||
@@ -616,19 +923,13 @@ function LatticeZone({
     return lines;
   }, []);
 
+  if (dimmed) return null;
+
   const handleDragPointerMove = (e: ThreeEvent<PointerEvent>) => {
     if (!dragging) return;
     e.stopPropagation();
-    const dx = THREE.MathUtils.clamp(
-      (e.point.x - secretWorld[0]) / LATTICE_SCALE,
-      -1.45,
-      1.45
-    );
-    const dz = THREE.MathUtils.clamp(
-      (e.point.z - secretWorld[2]) / LATTICE_SCALE,
-      -1.45,
-      1.45
-    );
+    const dx = THREE.MathUtils.clamp((e.point.x - secretWorld[0]) / LATTICE_SCALE, -1.45, 1.45);
+    const dz = THREE.MathUtils.clamp((e.point.z - secretWorld[2]) / LATTICE_SCALE, -1.45, 1.45);
     onDragTargetOffset([dx, lattice.errorVector[1], dz]);
   };
 
@@ -641,7 +942,6 @@ function LatticeZone({
 
   return (
     <group>
-      {/* Invisible horizontal drag plane active while dragging cyan target point */}
       {dragging && (
         <mesh
           position={[secretWorld[0], targetWorld[1], secretWorld[2]]}
@@ -655,25 +955,49 @@ function LatticeZone({
         </mesh>
       )}
 
-      {/* Lattice Pedestal */}
+      {/* Lattice Pedestal with optical breadboard texture */}
       <mesh position={[LATTICE_CENTER[0], 0.35, 0]} receiveShadow castShadow>
         <boxGeometry args={[9.4, 0.7, 7.8]} />
-        <meshStandardMaterial color={isZoneFocused ? '#3f4959' : '#313946'} roughness={0.5} metalness={0.35} />
+        <meshStandardMaterial color={isZoneFocused ? '#3f4959' : '#313946'} roughness={0.45} metalness={0.45} />
       </mesh>
       <mesh position={[LATTICE_CENTER[0], 0.72, 0]} receiveShadow>
         <boxGeometry args={[9.1, 0.05, 7.5]} />
-        <meshStandardMaterial color="#4b5563" roughness={0.4} metalness={0.5} />
+        <meshStandardMaterial
+          map={breadboardTexture}
+          color="#556173"
+          roughness={0.35}
+          metalness={0.62}
+        />
       </mesh>
 
+      {/* Directional LWE perturbation particles flowing from secret point to ciphertext target */}
+      {noiseLevel > 0.05 && (
+        <DataFlowParticles
+          paths={[{ start: secretWorld, end: targetWorld }]}
+          count={Math.max(4, Math.floor(particleCount / 3))}
+          color="#00d4ff"
+          reducedMotion={reducedMotion}
+        />
+      )}
+
       {/* Subtle 3D Lattice Skeleton */}
-      {gridLines.slice(0, 36).map((pts, idx) => (
-        <Line key={idx} points={pts} color="#94a3b8" lineWidth={0.75} transparent opacity={0.22} />
-      ))}
+      {inspectMode === 'NORMAL' &&
+        gridLines.slice(0, 36).map((pts, idx) => (
+          <Line key={idx} points={pts} color="#94a3b8" lineWidth={0.75} transparent opacity={0.22} />
+        ))}
+
+      {/* Cross-Section Highlight Plane */}
+      {inspectMode === 'CROSS_SECTION' && (
+        <mesh position={[LATTICE_CENTER[0], LATTICE_CENTER[1], LATTICE_CENTER[2]]}>
+          <planeGeometry args={[6.4, 6.4]} />
+          <meshBasicMaterial color="#00d4ff" transparent opacity={0.07} side={THREE.DoubleSide} />
+        </mesh>
+      )}
 
       {/* Instanced 125 Lattice Points */}
-      <InstancedLatticePoints lattice={lattice} />
+      <InstancedLatticePoints lattice={lattice} inspectMode={inspectMode} />
 
-      {/* Good Private Basis Arrows (Emerald) */}
+      {/* Good Private Basis Arrows */}
       {showGoodBasis &&
         lattice.goodBasis.map((vec, idx) => (
           <VectorArrow
@@ -685,7 +1009,7 @@ function LatticeZone({
           />
         ))}
 
-      {/* Bad Public Skewed Basis Arrows (Amber) */}
+      {/* Bad Public Skewed Basis Arrows */}
       {showBadBasis &&
         lattice.badBasis.map((vec, idx) => (
           <VectorArrow
@@ -697,15 +1021,22 @@ function LatticeZone({
           />
         ))}
 
-      {/* LWE Error Noise Cloud around Secret Point */}
+      {/* LWE Error Noise Cloud */}
       {noiseLevel > 0.01 && (
         <mesh position={secretWorld} onClick={() => onSelectStation('LWE-ERR')}>
-          <sphereGeometry args={[noiseLevel * LATTICE_SCALE, 18, 18]} />
-          <meshStandardMaterial color="#00d4ff" transparent opacity={0.22} wireframe />
+          <sphereGeometry args={[noiseLevel * LATTICE_SCALE, 20, 20]} />
+          <meshPhysicalMaterial
+            color="#00d4ff"
+            transparent
+            opacity={0.18}
+            roughness={0.15}
+            metalness={0.1}
+            wireframe
+          />
         </mesh>
       )}
 
-      {/* Draggable Cyan Target Point + Error Vector */}
+      {/* Draggable Cyan Target Point */}
       <Line points={[secretWorld, targetWorld]} color="#00d4ff" lineWidth={2.5} />
       <mesh
         position={targetWorld}
@@ -715,17 +1046,22 @@ function LatticeZone({
           setIsDraggingTarget(true);
           onSelectStation('LWE-ERR');
         }}
+        onPointerOver={(e) => {
+          e.stopPropagation();
+          setHoveredTarget(true);
+        }}
+        onPointerOut={() => setHoveredTarget(false)}
         onPointerUp={stopDrag}
       >
-        <octahedronGeometry args={[dragging ? 0.22 : 0.17, 0]} />
+        <octahedronGeometry args={[dragging || hoveredTarget ? 0.22 : 0.17, 0]} />
         <meshStandardMaterial
           color="#00d4ff"
           emissive="#00d4ff"
-          emissiveIntensity={dragging ? 0.85 : 0.5}
+          emissiveIntensity={dragging || hoveredTarget ? 0.9 : 0.5}
         />
       </mesh>
 
-      {/* Attacker's Recovery Attempt (Crimson when attacker fails!) */}
+      {/* Attacker's Failed Guess */}
       {!lattice.badRecoverySucceeded && (
         <group>
           <Line
@@ -738,7 +1074,7 @@ function LatticeZone({
           />
           <mesh position={badRecoveryWorld}>
             <sphereGeometry args={[0.15, 16, 16]} />
-            <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.45} />
+            <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.5} />
           </mesh>
         </group>
       )}
@@ -764,6 +1100,7 @@ function LatticeZone({
         position={[targetWorld[0], targetWorld[1] + 0.78, targetWorld[2]]}
         code={lattice.badRecoverySucceeded ? 'LWE · EXPOSED (DRAG)' : 'LWE · PROTECTED (DRAG)'}
         active={selectedStation === 'LWE-ERR' || selectedStation === 'KYBER-KEM'}
+        hovered={hoveredTarget}
         dotColor={lattice.badRecoverySucceeded ? '#ef4444' : '#10b981'}
         onClick={() => onSelectStation('LWE-ERR')}
         hidden={hideHtmlOverlays}
@@ -774,27 +1111,56 @@ function LatticeZone({
 
 export const Scene3D: React.FC<Scene3DProps> = (props) => {
   const [isDraggingTarget, setIsDraggingTarget] = useState(false);
+  const quality = props.graphicsQuality ?? 'HIGH';
+  const qCfg = QUALITY_CONFIG[quality];
+  const inspectMode = props.inspectMode ?? 'NORMAL';
+
+  const breadboardTexture = useMemo(() => createOpticalBreadboardTexture(), []);
+  const floorTexture = useMemo(() => createConcreteFloorTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      breadboardTexture?.dispose();
+      floorTexture?.dispose();
+    };
+  }, [breadboardTexture, floorTexture]);
+
+  const isShorSelected =
+    props.selectedStation === 'GPU-RIG' ||
+    props.selectedStation === 'RSA-MOD' ||
+    props.selectedStation === 'QFT-SPEC' ||
+    props.selectedStation === 'PERIOD-R';
 
   return (
     <div className="relative h-full w-full bg-[#cfd5df]">
       <Canvas
-        shadows
-        dpr={[1, 1.5]}
+        shadows={qCfg.shadows}
+        dpr={qCfg.dpr}
         camera={{ position: CAMERA_PRESETS.OVERVIEW.pos, fov: 46, near: 0.1, far: 120 }}
       >
         <color attach="background" args={['#dbe1ea']} />
         <fog attach="fog" args={['#dbe1ea', 26, 56]} />
-        <hemisphereLight args={['#ffffff', '#94a3b8', 0.7]} />
+        <hemisphereLight args={['#ffffff', '#94a3b8', 0.72]} />
         <directionalLight
           position={[8, 16, 10]}
           intensity={1.15}
-          castShadow
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
+          castShadow={qCfg.shadows}
+          shadow-mapSize-width={qCfg.shadowSize}
+          shadow-mapSize-height={qCfg.shadowSize}
         />
         <directionalLight position={[-10, 8, -6]} intensity={0.45} />
 
-        <LabFacilityEnvironment />
+        {qCfg.contactShadows && (
+          <ContactShadows
+            position={[-1, 0.02, 0]}
+            opacity={0.28}
+            scale={30}
+            blur={2.2}
+            far={8}
+          />
+        )}
+
+        <LabFacilityEnvironment floorTexture={floorTexture} />
         <ShorZone
           shorResult={props.shorResult}
           interferenceStage={props.interferenceStage}
@@ -803,6 +1169,9 @@ export const Scene3D: React.FC<Scene3DProps> = (props) => {
           onSelectStation={props.onSelectStation}
           hideHtmlOverlays={props.hideHtmlOverlays}
           reducedMotion={props.reducedMotion}
+          breadboardTexture={breadboardTexture}
+          particleCount={qCfg.particles}
+          dimmed={inspectMode === 'ISOLATED' && !isShorSelected}
         />
         <LatticeZone
           lattice={props.lattice}
@@ -814,11 +1183,18 @@ export const Scene3D: React.FC<Scene3DProps> = (props) => {
           hideHtmlOverlays={props.hideHtmlOverlays}
           onDragTargetOffset={props.onDragTargetOffset}
           setIsDraggingTarget={setIsDraggingTarget}
+          breadboardTexture={breadboardTexture}
+          particleCount={qCfg.particles}
+          inspectMode={inspectMode}
+          reducedMotion={props.reducedMotion}
+          dimmed={inspectMode === 'ISOLATED' && isShorSelected}
         />
         <CameraController
           focus={props.cameraFocus}
           trigger={props.focusTrigger}
           isDraggingTarget={isDraggingTarget}
+          autoOrbitDemo={props.autoOrbitDemo}
+          reducedMotion={props.reducedMotion}
         />
         <GizmoHelper alignment="bottom-right" margin={[58, 58]}>
           <GizmoViewport axisColors={['#ef4444', '#10b981', '#00d4ff']} labelColor="#ffffff" />
