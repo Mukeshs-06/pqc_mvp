@@ -134,19 +134,19 @@ export const BRIEFING_CARDS: BriefingCard[] = [
   {
     step: 1,
     code: 'CARD 01 / 05',
-    title: 'Why Cloud GPUs Fail — And Why Quantum Breaks RSA',
-    subtitle: 'Find the Repeating Pattern vs. Brute Force',
+    title: 'Why is factoring hard?',
+    subtitle: 'Start with 21 = 3 x 7',
     focus: 'SHOR_ZONE',
     station: 'GPU-RIG',
     beginnerText:
-      'Today’s internet locks hide secrets behind multiplying two huge primes. Even giant cloud GPU clusters stall trying to guess them back. Quantum computers find the secret repeating rhythm instead.',
+      'RSA uses a number made by multiplying two primes. For 21, you can spot 3 and 7. For a much larger number, finding the primes is difficult. Shor uses a repeating pattern to help find them.',
     engineerText:
       'RSA factoring scales sub-exponentially via GNFS on classical GPUs. Shor’s algorithm reduces factoring to polynomial-time order-finding over f(x) = a^x mod N.',
     whyGpuFails:
-      'RSA-2048 resists classical GPU clusters for decades+, whereas fault-tolerant quantum computers are projected to crack it via period-finding (Gidney & Ekerå, 2021).',
+      'GPUs can simulate this tiny example. Factoring a properly generated RSA-2048 modulus remains impractical with known classical methods.',
     mathDetail:
       'Classical GNFS: exp(O(n^(1/3)(ln n)^(2/3))). Quantum Shor: O((log N)^3) using QFT order finding.',
-    actionLabel: 'Run Shor QFT Pulse (N = 21)',
+    actionLabel: 'Show the pattern for 21',
     quizQuestion: 'Why does a normal GPU struggle to break 2048-bit RSA?',
     quizOptions: [
       'GPUs cannot multiply large integers',
@@ -160,19 +160,19 @@ export const BRIEFING_CARDS: BriefingCard[] = [
   {
     step: 2,
     code: 'CARD 02 / 05',
-    title: 'Quantum Interference: Amplifying the Hidden Cycle',
-    subtitle: 'All 64 States in Live 3D Interference',
+    title: 'How do peaks reveal a pattern?',
+    subtitle: 'Follow the four stages',
     focus: 'SHOR_ZONE',
     station: 'QFT-SPEC',
     beginnerText:
-      'Watch the 64 bars in Zone 01: quantum waves let wrong answers cancel out to zero while the true repeating cycle amplifies into tall cyan peaks. Measuring one peak reveals the cycle!',
+      'Multiply by 2 and keep the remainder after dividing by 21. The values 1, 2, 4, 8, 16, 11 repeat every six steps. The quantum Fourier transform (QFT) turns that rhythm into peaks. Taller bars mean more likely results.',
     engineerText:
       'All 64 computational basis states interfere via the Discrete QFT. Constructive peaks appear at k ≈ s·(Q / r); sampling k + continued fractions recovers period r.',
     whyGpuFails:
-      'Normal GPUs cannot interfere complex probability amplitudes across 2^n superposed states simultaneously.',
+      'A measurement gives one bar. Its position can suggest a period, but some results require another try.',
     mathDetail:
       'QFT maps periodic states |x₀ + j·r⟩ to peaks at k ≈ s·(64 / r). Continued fractions on k/64 recover r.',
-    actionLabel: 'Animate 4-Stage QFT & Sample Shot',
+    actionLabel: 'Play and measure',
     quizQuestion: 'In the 64-bar 3D QFT spectrum, how does Shor’s actually extract the period r?',
     quizOptions: [
       'It reads all 64 amplitudes directly in hardware',
@@ -186,19 +186,19 @@ export const BRIEFING_CARDS: BriefingCard[] = [
   {
     step: 3,
     code: 'CARD 03 / 05',
-    title: 'Enter Spatial Tech: 3D Lattice Geometry',
-    subtitle: 'Find the Original Point in a 3D Grid',
+    title: 'What is a lattice?',
+    subtitle: 'Look for evenly spaced points',
     focus: 'LATTICE_ZONE',
     station: 'BASIS-G',
     beginnerText:
-      'To stop quantum hackers, we switch to a math problem with NO repeating cycle for QFT to hear: a 3D grid of dots (a lattice). Try dragging the cyan target point right in the 3D view!',
+      'A lattice is a grid of points. Start at one point and move a whole number of steps along the green arrows. These directions form a basis. Try recovering a nearby point by rounding each coordinate.',
     engineerText:
       'Lattices L(B) = B·ℤⁿ host the Shortest/Closest Vector Problems (SVP/CVP), which lack periodic structure for QFT speedup.',
     whyGpuFails:
-      'This 3D model builds geometric intuition; real NIST ML-KEM-768 scales this same grid to 768 dimensions where both GPUs and quantum computers fail.',
+      'A 3D grid lets us see rounding. Real cryptography works with many more coordinates.',
     mathDetail:
       'Note: 3D lattices are educational intuition only—real PQC security comes from 512–1024D module lattices.',
-    actionLabel: 'Focus 3D Lattice Station',
+    actionLabel: 'Try straight directions',
     quizQuestion: 'What stays identical when we switch from the green Private Basis to the amber Public Basis?',
     quizOptions: [
       'The 3D lattice grid points remain in the exact same positions',
@@ -212,19 +212,19 @@ export const BRIEFING_CARDS: BriefingCard[] = [
   {
     step: 4,
     code: 'CARD 04 / 05',
-    title: 'Good Basis vs. Skewed Basis (The Trapdoor)',
-    subtitle: 'Why Slanted Arrows Mislead Attackers',
+    title: 'Same grid, different directions',
+    subtitle: 'Compare the green and amber arrows',
     focus: 'LATTICE_ZONE',
     station: 'BASIS-B',
     beginnerText:
-      'Alice keeps short, square green arrows (private key) and shares long, slanted amber arrows (public key). Rounding coordinates with slanted arrows sends attackers to completely wrong neighbors.',
+      'The amber arrows give another set of directions for the same grid. When the directions slant, a small movement can change the rounded coordinates. Compare the two results below.',
     engineerText:
       'High orthogonality defect δ(B_pub) >> 1 causes Babai’s rounding algorithm to project points outside the true Voronoi cell.',
     whyGpuFails:
-      'Without reducing the skewed basis (BKZ/LLL, which scales exponentially in high dimensions), attackers land far from the secret.',
+      'A miss shows a limitation of this rounding method. Other algorithms can find better directions.',
     mathDetail:
       'Orthogonality defect δ(B) = ||b₁||·||b₂||·||b₃|| / |det(B)| jumps from 1.0 to > 10× under unimodular skew.',
-    actionLabel: 'Max Out Skewness (100%)',
+    actionLabel: 'Skew the arrows',
     quizQuestion: 'Why can Alice decode quickly while an attacker gets lost?',
     quizOptions: [
       'Alice uses a faster GPU',
@@ -238,19 +238,19 @@ export const BRIEFING_CARDS: BriefingCard[] = [
   {
     step: 5,
     code: 'CARD 05 / 05',
-    title: 'LWE Noise & ML-KEM: Locking Out Quantum Attacks',
-    subtitle: 'Add Controlled Uncertainty to Protect Secrets',
+    title: 'What changes when we add noise?',
+    subtitle: 'Watch which point each method chooses',
     focus: 'NOISE_CLOSEUP',
     station: 'LWE-ERR',
     beginnerText:
-      'Nudging the secret point off the grid with tiny random noise (Learning With Errors) seals the lock. Drag the cyan target point inside the blue sphere and watch the red attacker error jump!',
+      'Move the cyan target away from its original point. When the two methods disagree, look for the red line showing the miss. Try changing the noise in the lab next.',
     engineerText:
       'LWE (t = v_secret + e, or b = A·s + e mod q) forces attackers to solve noisy CVP—foundational to NIST FIPS 203 (ML-KEM / Kyber).',
     whyGpuFails:
-      'At 768+ dimensions, separating LWE error from the lattice signal resists both classical BKZ sieving and quantum computers.',
+      'Learning With Errors (LWE) hides a secret in noisy modular equations. ML-KEM uses a related problem called Module-LWE. This grid is an analogy.',
     mathDetail:
       'Disclaimer: 3D Babai failure illustrates intuition; ML-KEM security rests on Module-LWE hardness in high dimensions.',
-    actionLabel: 'Inject LWE Noise (0.72)',
+    actionLabel: 'Add noise',
     quizQuestion: 'What happens if LWE noise is set to ZERO (e = 0)?',
     quizOptions: [
       'Security becomes infinitely stronger',

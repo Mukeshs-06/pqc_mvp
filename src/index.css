@@ -58,3 +58,55 @@ input[type='range'].lab-slider::-webkit-slider-thumb {
 input[type='range'].lab-slider::-webkit-slider-thumb:hover {
   background: #00d4ff;
 }
+
+.lab-shell { height: 100dvh; }
+dialog::backdrop { background: rgb(5 9 14 / 78%); }
+.intro { width: min(31rem, 92vw); max-height: 90dvh; overflow: auto; }
+.lab-shell :is(button,summary,input):focus-visible {
+  outline: 3px solid #00d4ff;
+  outline-offset: 2px;
+}
+.toolbar button, .camera-nav button, .dock button, dialog button {
+  min-height: 34px;
+  min-width: 32px;
+  font-size: max(0.78rem, 12px);
+}
+.dock .steps button { min-width: 24px; min-height: 32px; }
+.dock p, dialog p, .dock button.w-full { font-size: 0.9375rem; line-height: 1.55; }
+.dock .font-mono, dialog .font-mono { font-size: 0.78rem; letter-spacing: normal; }
+.dock :is(p,div,span) { overflow-wrap: anywhere; }
+.dock .zone { flex: 1; border: 1px solid #536171; padding: 6px; border-radius: 4px; font-size: 14px; }
+.zone[aria-pressed=true], .zone:hover { border-color: #00d4ff; color: #a5f3fc; background: #12303b; }
+.lab-slider { min-height: 24px; background: linear-gradient(#536171,#536171) center / 100% 4px no-repeat !important; }
+.dock input.lab-slider::-webkit-slider-thumb { width: 18px; height: 18px; }
+@media(max-width:1023px) {
+  .viewport { height: 43dvh; }
+  .toolbar { top: 5px; left: 5px; right: 5px; gap: 4px; }
+  .toolbar > div { padding: 3px; gap: 2px; }
+  .toolbar span { display: none; }
+  .camera-nav { bottom: 4px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  .camera-nav button, .toolbar button { font-size: 12px; padding: 3px 6px; }
+}
+@media(max-width:500px) {
+  .toolbar { justify-content: center; }
+  .toolbar > div:first-child { justify-content: center; width: 100%; }
+  .toolbar > div:first-child button { flex: 1; }
+  .camera-nav button { padding: 2px 4px; font-size: 11px; }
+  .dock .steps { padding: 4px; }
+  .steps > div { gap: 3px; }
+  .steps > button { padding: 4px; }
+  .dock .font-mono { font-size: 12px; }
+}
+@media(max-height:540px) and (max-width:1023px) {
+  .lab-shell { overflow-y: auto; }
+  .viewport { height: 75dvh; min-height: 240px; }
+  .dock { flex: none; height: max(95dvh, 330px); }
+}
+@media(prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+.viewport[data-mode="BRIEFING"] .station-badge[aria-pressed="false"] { display: none; }
+@media (max-width: 1023px) {
+  .station-badge[aria-pressed="false"] { display: none; }
+}

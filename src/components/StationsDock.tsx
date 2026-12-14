@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -38,6 +38,7 @@ export type AppMode = 'BRIEFING' | 'LAB' | 'CHALLENGE';
 
 interface StationsDockProps {
   mode: AppMode;
+  onModeChange: (mode: AppMode) => void;
   audience: AudienceLevel;
   onChangeAudience: (a: AudienceLevel) => void;
   selectedStation: StationId;
@@ -77,6 +78,7 @@ const STAGE_LABELS: Record<InterferenceStage, string> = {
 
 export const StationsDock: React.FC<StationsDockProps> = ({
   mode,
+  onModeChange,
   audience,
   onChangeAudience,
   selectedStation,
@@ -106,11 +108,19 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   onToggleBadBasis,
   onApplyPreset,
 }) => {
+  const panel = useRef<HTMLDivElement>(null);
+  const [stationsOpen, setStationsOpen] = useState(false);
   const [showMath, setShowMath] = useState(false);
   const [quizAnswers, setQuizAnswers] = useState<Record<number, number>>({});
   const [showBenchmark, setShowBenchmark] = useState(false);
 
   const stationMeta = STATIONS.find((s) => s.id === selectedStation) ?? STATIONS[0];
+  const isShor = stationMeta.focus === 'SHOR_ZONE';
+  useEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0;
+    setStationsOpen(false);
+  }, [mode, briefingStep, selectedStation]);
+
   const currentCard = BRIEFING_CARDS[briefingStep];
   const selectedQuizAnswer = quizAnswers[currentCard.step];
   const kyberDemo = computeToyKyberLWE(noiseLevel);
@@ -148,18 +158,18 @@ export const StationsDock: React.FC<StationsDockProps> = ({
       case 1:
         onChangeShor(21, 2, 'SHOR_ZONE');
         onChangeInterferenceStage(3);
+        onSelectStation('QFT-SPEC');
         break;
       case 2:
         onChangeShor(21, 2, 'SHOR_ZONE');
         onChangeInterferenceStage(1);
-        if (!isPlayingInterference) onTogglePlayInterference();
-        onSampleShot();
+        onTogglePlayInterference();
         break;
       case 3:
-        onChangeLattice(0, 0.2, noiseSeed, 'LATTICE_ZONE');
+        onChangeLattice(0, 0.4, noiseSeed, 'LATTICE_ZONE');
         break;
       case 4:
-        onChangeLattice(100, 0.3, noiseSeed, 'LATTICE_ZONE');
+        onChangeLattice(100, 0.4, noiseSeed, 'LATTICE_ZONE');
         break;
       case 5:
         onChangeLattice(100, 0.72, noiseSeed, 'NOISE_CLOSEUP');
@@ -171,15 +181,16 @@ export const StationsDock: React.FC<StationsDockProps> = ({
   const latticeGroup = STATIONS.filter((s) => s.group === '3D SPATIAL LATTICE (PQC)');
 
   return (
-    <aside className="flex min-h-0 w-full flex-1 flex-col border-t border-[#272C36] bg-[#14171D] lg:h-full lg:w-[440px] lg:flex-none lg:border-l lg:border-t-0">
+    <aside aria-label="Learning controls" className="dock flex min-h-0 w-full flex-1 flex-col border-t border-[#272C36] bg-[#14171D] lg:h-full lg:w-[440px] lg:flex-none lg:border-l lg:border-t-0">
       {/* Top Intrino-style Stations Grid */}
-      <div className="border-b border-[#272C36] p-3.5">
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold tracking-wide text-slate-100">Stations</h2>
+      <div className="shrink-0 border-b border-[#272C36] px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <button aria-expanded={stationsOpen} onClick={() => setStationsOpen(!stationsOpen)}
+            className="rounded px-2 text-sm font-semibold text-cyan-300">{stationsOpen ? 'Hide stations' : 'Stations +'}</button>
           <div className="flex items-center gap-1 rounded border border-[#272C36] bg-[#0E1116] p-0.5 font-mono text-[9px]">
             {(['BEGINNER', 'ENGINEER'] as AudienceLevel[]).map((lvl) => (
               <button
-                key={lvl}
+                key={lvl} aria-pressed={audience === lvl}
                 type="button"
                 onClick={() => onChangeAudience(lvl)}
                 className={`rounded px-1.5 py-0.5 transition ${
@@ -192,6 +203,51 @@ export const StationsDock: React.FC<StationsDockProps> = ({
           </div>
         </div>
 
+      </div>
+
+      {/* Scrollable Context Dock */}
+      {mode === 'BRIEFING' && (
+
+            <div className="steps flex items-center justify-between gap-1 px-3 py-2">
+              <button
+                type="button"
+                disabled={briefingStep === 0}
+                onClick={() => onChangeBriefingStep(briefingStep - 1)}
+                className="flex items-center gap-1 rounded border border-[#272C36] bg-[#181C24] px-3 py-1.5 font-mono text-xs text-slate-200 disabled:opacity-40"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" /> Back
+              </button>
+              <div className="flex gap-1.5">
+                {BRIEFING_CARDS.map((c, idx) => (
+                  <button
+                    key={c.step} aria-label={`Lesson ${idx + 1}: ${c.title}`} aria-current={idx === briefingStep ? 'step' : undefined}
+                    type="button"
+                    onClick={() => onChangeBriefingStep(idx)}
+                    className={`h-7 w-6 rounded-sm transition ${
+                      idx === briefingStep ? 'bg-cyan-400 text-black' : 'bg-[#272C36] hover:bg-slate-600'
+                    }`}
+                  >{idx + 1}</button>
+                ))}
+              </div>
+              <button
+                type="button"
+
+                onClick={() => briefingStep === BRIEFING_CARDS.length - 1 ? onModeChange('LAB') : onChangeBriefingStep(briefingStep + 1)}
+                className="flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 font-mono text-xs text-cyan-300 disabled:opacity-40"
+              >
+                {briefingStep === BRIEFING_CARDS.length - 1 ? 'Lab' : 'Next'} <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+      )}
+      {mode === 'LAB' && (
+        <div className="flex gap-2 p-2">
+          <button className="zone" aria-pressed={isShor} onClick={() => onSelectStation('QFT-SPEC')}>1 · Find factors</button>
+          <button className="zone" aria-pressed={!isShor} onClick={() => onSelectStation('LWE-ERR')}>2 · Explore noise</button>
+        </div>
+      )}
+      <div id="lesson" tabIndex={-1} ref={panel} className="flex-1 overflow-y-auto p-3.5">
+        {stationsOpen && <div className="mb-4">
+        {mode === 'BRIEFING' && <p className="mb-2 text-sm">Choose a station to open its lab controls.</p>}
         <div className="mb-1.5 font-mono text-[9px] tracking-widest text-slate-400">
           QUANTUM SHOR · RSA vs CLOUD GPU
         </div>
@@ -201,10 +257,12 @@ export const StationsDock: React.FC<StationsDockProps> = ({
             const dots = getStationDots(st.id);
             return (
               <button
-                key={st.id}
+                key={st.id} aria-pressed={active} aria-label={st.name}
                 type="button"
                 onClick={() => {
                   labAudio.click();
+                  setStationsOpen(false);
+                  if (mode === 'BRIEFING') onModeChange('LAB');
                   onSelectStation(st.id);
                 }}
                 className={`rounded border px-2 py-1.5 text-left transition ${
@@ -239,10 +297,12 @@ export const StationsDock: React.FC<StationsDockProps> = ({
             const dots = getStationDots(st.id);
             return (
               <button
-                key={st.id}
+                key={st.id} aria-pressed={active} aria-label={st.name}
                 type="button"
                 onClick={() => {
                   labAudio.click();
+                  setStationsOpen(false);
+                  if (mode === 'BRIEFING') onModeChange('LAB');
                   onSelectStation(st.id);
                 }}
                 className={`rounded border px-2 py-1.5 text-left transition ${
@@ -267,8 +327,8 @@ export const StationsDock: React.FC<StationsDockProps> = ({
             );
           })}
         </div>
-      </div>
-
+        </div>}
+        {mode === 'LAB' && <div className="mb-3">
       {/* Selected Station Telemetry Header */}
       <div className="border-b border-[#272C36] bg-[#101319] px-3.5 py-2.5">
         <div className="flex items-center justify-between">
@@ -287,8 +347,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
         )}
       </div>
 
-      {/* Scrollable Context Dock */}
-      <div className="flex-1 overflow-y-auto p-3.5">
+        </div>}
         {mode === 'BRIEFING' && (
           <div className="space-y-3">
             {/* Guided Learning Card */}
@@ -297,10 +356,10 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 <span className="font-mono text-[10px] font-semibold tracking-widest text-cyan-400">
                   {currentCard.code}
                 </span>
-                <span className="font-mono text-[10px] text-slate-400">Use ← / → keys</span>
+                <span className="font-mono text-[10px] text-slate-400">Left / right arrows</span>
               </div>
 
-              <h3 className="mt-1.5 text-sm font-semibold text-white">{currentCard.title}</h3>
+              <h3 aria-live="polite" className="mt-1.5 text-xl font-semibold text-white">{currentCard.title}</h3>
               <div className="mt-0.5 text-[11px] font-medium text-amber-300">
                 {currentCard.subtitle}
               </div>
@@ -309,28 +368,34 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 {audience === 'BEGINNER' ? currentCard.beginnerText : currentCard.engineerText}
               </p>
 
-              <div className="mt-2.5 rounded border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-100">
-                <span className="font-mono text-[10px] font-bold tracking-wider text-amber-300">
-                  GPU vs. QUANTUM:{' '}
-                </span>
-                {currentCard.whyGpuFails}
-              </div>
-
+              <p role="status" className="mt-3 text-sm text-cyan-200">
+                {currentCard.step === 1 && 'Look for the tall bars in the chart.'}
+                {currentCard.step === 2 && (isPlayingInterference ? STAGE_LABELS[interferenceStage] :
+                  lastShot?.explanation ?? 'Play the four stages to sample one result.')}
+                {currentCard.step >= 3 && `Original point recovered? Straight basis: ${lattice.goodRecoverySucceeded ? 'yes' : 'no'}. Skewed basis: ${lattice.badRecoverySucceeded ? 'yes' : 'no'}.`}
+              </p>
               <div className="mt-3 flex gap-2">
                 <button
                   type="button"
-                  onClick={handleBriefingAction}
+                  disabled={currentCard.step === 2 && isPlayingInterference} onClick={handleBriefingAction}
                   className="flex flex-1 items-center justify-center gap-1.5 rounded border border-cyan-500/50 bg-cyan-500/15 px-3 py-2 font-mono text-xs font-semibold text-cyan-300 transition hover:bg-cyan-500/25"
                 >
                   <Play className="h-3.5 w-3.5" /> {currentCard.actionLabel}
                 </button>
                 <button
                   type="button"
-                  onClick={() => setShowMath((v) => !v)}
+                  aria-expanded={showMath} onClick={() => setShowMath((v) => !v)}
                   className="flex items-center gap-1 rounded border border-[#272C36] bg-[#181C24] px-2.5 py-2 font-mono text-[10px] text-slate-300 hover:border-slate-500"
                 >
                   <Sigma className="h-3 w-3" /> {showMath ? 'HIDE' : 'MATH'}
                 </button>
+              </div>
+
+              <div className="mt-2.5 rounded border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] leading-relaxed text-amber-100">
+                <span className="font-mono text-[10px] font-bold tracking-wider text-amber-300">
+                  Why it matters{' '}
+                </span>
+                {currentCard.whyGpuFails}
               </div>
 
               {showMath && (
@@ -368,59 +433,25 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                       }}
                       className={`w-full rounded border px-2.5 py-1.5 text-left text-[11px] transition ${cls}`}
                     >
-                      {opt}
+                      {answered && isCorrect ? 'Correct answer · ' : chosen ? 'Your answer · ' : ''}{opt}
                     </button>
                   );
                 })}
               </div>
               {selectedQuizAnswer !== undefined && (
                 <p className="mt-2 border-t border-[#272C36] pt-2 text-[11px] text-slate-300">
-                  {currentCard.quizExplanation}
+                  <span role="status">{selectedQuizAnswer === currentCard.correctIndex ? 'Correct. ' : 'Try again. '}{currentCard.quizExplanation}</span>
                 </p>
               )}
             </div>
 
-            {/* Slide Stepper */}
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <button
-                type="button"
-                disabled={briefingStep === 0}
-                onClick={() => onChangeBriefingStep(briefingStep - 1)}
-                className="flex items-center gap-1 rounded border border-[#272C36] bg-[#181C24] px-3 py-1.5 font-mono text-xs text-slate-200 disabled:opacity-40"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" /> PREV
-              </button>
-              <div className="flex gap-1.5">
-                {BRIEFING_CARDS.map((c, idx) => (
-                  <button
-                    key={c.step}
-                    type="button"
-                    onClick={() => onChangeBriefingStep(idx)}
-                    className={`h-2 w-6 rounded-sm transition ${
-                      idx === briefingStep ? 'bg-cyan-400' : 'bg-[#272C36] hover:bg-slate-600'
-                    }`}
-                  />
-                ))}
-              </div>
-              <button
-                type="button"
-                disabled={briefingStep === BRIEFING_CARDS.length - 1}
-                onClick={() => onChangeBriefingStep(briefingStep + 1)}
-                className="flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 font-mono text-xs text-cyan-300 disabled:opacity-40"
-              >
-                NEXT <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
           </div>
         )}
 
         {mode === 'LAB' && (
           <div className="space-y-3.5">
             {/* Presets Strip */}
-            <div>
-              <div className="mb-1.5 font-mono text-[10px] tracking-widest text-slate-400">
-                SCENARIO PRESETS
-              </div>
+            <details><summary className="cursor-pointer text-sm text-slate-300">Try a preset scenario</summary>
               <div className="grid grid-cols-2 gap-1.5">
                 {LAB_PRESETS.map((preset) => (
                   <button
@@ -438,8 +469,9 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                   </button>
                 ))}
               </div>
-            </div>
+            </details>
 
+            {isShor && <>
             {/* Section 1: Shor's QFT + 4-Stage Interference + Measurement Shot */}
             <div className="rounded border border-[#272C36] bg-[#0E1116] p-3">
               <div className="mb-2 flex items-center justify-between">
@@ -534,7 +566,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 <div className="mt-2 grid grid-cols-4 gap-1">
                   {([1, 2, 3, 4] as InterferenceStage[]).map((st) => (
                     <button
-                      key={st}
+                      key={st} aria-pressed={interferenceStage === st}
                       type="button"
                       onClick={() => onChangeInterferenceStage(st)}
                       className={`rounded py-0.5 font-mono text-[9px] transition ${
@@ -543,7 +575,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                           : 'bg-[#0E1116] text-slate-400 hover:text-slate-200'
                       }`}
                     >
-                      STAGE 0{st}
+                      {['Start', 'Repeat', 'Peaks', 'Measure'][st - 1]}
                     </button>
                   ))}
                 </div>
@@ -559,11 +591,11 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                   }}
                   className="flex w-full items-center justify-center gap-1.5 rounded border border-cyan-500/40 bg-cyan-500/15 py-1.5 font-mono text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/25"
                 >
-                  <Dices className="h-3.5 w-3.5" /> MEASURE 1 QUBIT SHOT (CONTINUED FRACTIONS)
+                  <Dices className="h-3.5 w-3.5" /> Measure once
                 </button>
                 {lastShot && (
                   <div className="mt-2 rounded border border-[#272C36] bg-[#14171D] p-2 font-mono text-[10px] leading-relaxed text-slate-200">
-                    {lastShot.explanation}
+                    <span role="status">{lastShot.explanation}</span>
                   </div>
                 )}
               </div>
@@ -593,6 +625,8 @@ export const StationsDock: React.FC<StationsDockProps> = ({
               )}
             </div>
 
+            </>}
+            {!isShor && <>
             {/* Section 2: 3D Lattice & LWE Controls */}
             <div className="rounded border border-[#272C36] bg-[#0E1116] p-3">
               <div className="mb-2 flex items-center justify-between">
@@ -613,9 +647,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
               <div className="mb-2.5 flex items-start gap-1.5 rounded border border-[#272C36] bg-[#14171D] p-2 text-[10px] leading-snug text-slate-300">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
                 <span>
-                  Drag the <strong>cyan target point</strong> directly in 3D/2D! Note: this 3D grid
-                  builds spatial intuition; real <strong>ML-KEM-768</strong> secures data in 768D
-                  module lattices.
+                  Drag the cyan point or use the sliders with arrow keys. Set skew to 100% and raise noise from zero. Watch which basis misses the point. This is a geometric analogy for ML-KEM.
                 </span>
               </div>
 
@@ -636,7 +668,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                     <span className="text-slate-100">{skewness}%</span>
                   </div>
                   <input
-                    type="range"
+                    aria-label="Basis skewness in percent" type="range"
                     min={0}
                     max={100}
                     step={5}
@@ -654,7 +686,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                     <span className="text-slate-100">{noiseLevel.toFixed(2)}</span>
                   </div>
                   <input
-                    type="range"
+                    aria-label="Noise magnitude" type="range"
                     min={0}
                     max={1.1}
                     step={0.05}
@@ -672,7 +704,7 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                     <span className="text-slate-100">{Math.round(noiseSeed * 360)}°</span>
                   </div>
                   <input
-                    type="range"
+                    aria-label="Noise direction" type="range"
                     min={0.05}
                     max={0.95}
                     step={0.03}
@@ -741,6 +773,10 @@ export const StationsDock: React.FC<StationsDockProps> = ({
                 </div>
               </div>
             </div>
+            </>}
+            <button className="zone w-full" onClick={() => isShor ? onSelectStation('LWE-ERR') : onModeChange('CHALLENGE')}>
+              {isShor ? 'Next · Explore noise' : 'Try the challenge'}
+            </button>
           </div>
         )}
 

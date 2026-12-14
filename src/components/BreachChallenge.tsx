@@ -189,7 +189,7 @@ export const BreachChallenge: React.FC<BreachChallengeProps> = ({
                       : 'border-[#272C36] bg-[#14171D] text-slate-300'
                 }`}
               >
-                {mission1Feedback}
+                <span role="status">{mission1Feedback}</span>
               </div>
             )}
           </>
@@ -241,7 +241,7 @@ export const BreachChallenge: React.FC<BreachChallengeProps> = ({
                   <span className="text-slate-200">{skewness}%</span>
                 </div>
                 <input
-                  type="range"
+                  aria-label="Basis skewness in percent" type="range"
                   min={0}
                   max={100}
                   step={5}
@@ -260,7 +260,7 @@ export const BreachChallenge: React.FC<BreachChallengeProps> = ({
                   <span className="text-slate-200">{noiseLevel.toFixed(2)}</span>
                 </div>
                 <input
-                  type="range"
+                  aria-label="Noise magnitude" type="range"
                   min={0}
                   max={1.1}
                   step={0.05}
@@ -306,7 +306,7 @@ export const BreachChallenge: React.FC<BreachChallengeProps> = ({
                       : 'border-[#272C36] bg-[#14171D] text-slate-300'
                 }`}
               >
-                {mission2Feedback}
+                <span role="status">{mission2Feedback}</span>
               </div>
             )}
           </>

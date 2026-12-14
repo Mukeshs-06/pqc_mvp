@@ -174,7 +174,8 @@ function StationBadge({
       <button
         type="button"
         onClick={onClick}
-        className={`flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider shadow-md transition ${
+        aria-pressed={active}
+        className={`station-badge flex items-center gap-1.5 whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wider shadow-md transition ${
           active
             ? 'border-cyan-400 bg-[#14171D] text-white ring-1 ring-cyan-400/40'
             : 'border-[#333A46] bg-[#14171D]/85 text-slate-300 opacity-85 hover:border-slate-400 hover:opacity-100'

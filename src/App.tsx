@@ -85,6 +85,20 @@ export function App() {
   const handleChangeBriefingStep = useCallback(
     (nextStep: number) => {
       const clamped = Math.max(0, Math.min(BRIEFING_CARDS.length - 1, nextStep));
+      setIsPlayingInterference(false);
+      setLastShot(null);
+      if (clamped < 2) {
+        setShorN(21);
+        setShorBase(2);
+        setInterferenceStage(clamped === 0 ? 3 : 1);
+      } else {
+        setCustomTargetOffset(null);
+        setNoiseSeed(0.72);
+        setSkewness(clamped === 2 ? 0 : 100);
+        setNoiseLevel(clamped === 4 ? 0.3 : 0.2);
+        setShowGoodBasis(true);
+        setShowBadBasis(true);
+      }
       setBriefingStep(clamped);
       const card = BRIEFING_CARDS[clamped];
       setSelectedStation(card.station);
@@ -94,40 +108,58 @@ export function App() {
     [flyTo]
   );
 
-  // Automatic 4-Stage Quantum Interference Playback timer
   useEffect(() => {
-    if (!isPlayingInterference) return;
-    const timer = window.setInterval(() => {
-      setInterferenceStage((prev) => {
-        if (prev >= 4) {
-          setIsPlayingInterference(false);
-          return 4;
-        }
-        return (prev + 1) as InterferenceStage;
-      });
-    }, 1600);
-    return () => window.clearInterval(timer);
-  }, [isPlayingInterference]);
+    if (!isPlayingInterference || manualOpen) return;
+    const timer = window.setTimeout(() => {
+      if (interferenceStage >= 3) {
+        setLastShot(sampleQftShot(shorResult));
+        setInterferenceStage(4);
+        setIsPlayingInterference(false);
+      } else {
+        setInterferenceStage((interferenceStage + 1) as InterferenceStage);
+      }
+    }, 2200);
+    return () => window.clearTimeout(timer);
+  }, [isPlayingInterference, interferenceStage, shorResult, manualOpen]);
+
+  useEffect(() => {
+    const sync = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  function changeMode(next: AppMode) {
+    setIsPlayingInterference(false);
+    setMode(next);
+    setShowOnboarding(false);
+    if (next === 'BRIEFING') handleChangeBriefingStep(briefingStep);
+    if (next === 'LAB' && mode !== 'LAB') handleSelectStation('QFT-SPEC');
+    requestAnimationFrame(() => document.getElementById('lesson')?.focus());
+  }
 
   const handleSampleShot = useCallback(() => {
+    setIsPlayingInterference(false);
     const shot = sampleQftShot(shorResult);
     setLastShot(shot);
     setInterferenceStage(4);
   }, [shorResult]);
 
   useEffect(() => {
-    if (mode !== 'BRIEFING') return;
+    if (manualOpen || showOnboarding || mode !== 'BRIEFING') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement) return;
       if (e.key === 'ArrowRight') handleChangeBriefingStep(briefingStep + 1);
       if (e.key === 'ArrowLeft') handleChangeBriefingStep(briefingStep - 1);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mode, briefingStep, handleChangeBriefingStep]);
+  }, [mode, manualOpen, showOnboarding, briefingStep, handleChangeBriefingStep]);
 
   const handleApplyPreset = (presetId: string) => {
     const preset = LAB_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    setIsPlayingInterference(false);
+    setSelectedStation(preset.focus === 'SHOR_ZONE' ? 'QFT-SPEC' : 'LWE-ERR');
     setShorN(preset.shorN);
     setShorBase(preset.shorBase);
     setLastShot(null);
@@ -141,10 +173,10 @@ export function App() {
   const handleToggleFullscreen = () => {
     if (!document.fullscreenElement) {
       void document.documentElement.requestFullscreen?.();
-      setIsFullscreen(true);
+
     } else {
       void document.exitFullscreen?.();
-      setIsFullscreen(false);
+
     }
   };
 
@@ -165,9 +197,9 @@ export function App() {
   );
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0E1116] text-slate-100 lg:flex-row">
+    <div className="lab-shell flex h-screen w-screen flex-col overflow-hidden bg-[#0E1116] text-slate-100 lg:flex-row">
       {/* Main Spatial Viewport */}
-      <main className="relative h-[46vh] min-h-[280px] shrink-0 overflow-hidden lg:h-full lg:flex-1">
+      <main data-mode={mode} aria-label="Simulation" className="viewport relative h-[46vh] shrink-0 overflow-hidden lg:h-full lg:flex-1">
         {viewType === '3D' ? (
           <ErrorBoundary fallback={schematicFallback}>
             <Suspense
@@ -202,54 +234,26 @@ export function App() {
           schematicFallback
         )}
 
-        {/* 30-Second Onboarding Hook Overlay */}
         {showOnboarding && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/55 p-4">
-            <div className="w-full max-w-md rounded border border-[#272C36] bg-[#14171D] p-5 shadow-2xl">
-              <div className="font-mono text-[10px] font-semibold tracking-widest text-cyan-400">
-                PQC SPATIAL LAB · TRACK 04
-              </div>
-              <h1 className="mt-1.5 text-base font-semibold leading-snug text-white">
-                What happens when quantum computers can break today’s encryption?
-              </h1>
-              <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                Break a miniature RSA system using <strong>quantum wave interference</strong> (where
-                normal GPUs stall). Then drag and tune a <strong>3D lattice</strong> to see how
-                Post-Quantum Cryptography stops quantum attacks.
-              </p>
-              <div className="mt-4 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    labAudio.pulseSuccess();
-                    setShowOnboarding(false);
-                    flyTo('SHOR_ZONE');
-                  }}
-                  className="flex-1 rounded border border-cyan-500/60 bg-cyan-500/20 py-2 font-mono text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/30"
-                >
-                  START EXPERIMENT
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowOnboarding(false);
-                    setMode('LAB');
-                    flyTo('OVERVIEW');
-                  }}
-                  className="rounded border border-[#272C36] bg-[#1A1E26] px-3 py-2 font-mono text-xs text-slate-300 hover:border-slate-500"
-                >
-                  FREE LAB
-                </button>
-              </div>
+          <dialog ref={node => { if (node && !node.open) node.showModal(); }}
+            aria-labelledby="intro-title" onCancel={() => changeMode('BRIEFING')}
+            className="intro rounded-lg border border-slate-600 bg-[#14171D] p-6 text-slate-100">
+            <p className="font-mono text-xs tracking-widest text-cyan-300">PQC SPATIAL LAB · TRACK 04</p>
+            <h1 id="intro-title" className="my-4 text-2xl font-semibold">How could a quantum computer find the factors of 21?</h1>
+            <p className="leading-relaxed text-slate-300">Follow five short lessons. Find a repeating pattern, then see how a tiny shift on a grid can change the answer.</p>
+            <p className="my-4 text-sm text-slate-300">Use Next or the arrow keys to move through the guide. Open the glossary anytime for unfamiliar terms.</p>
+            <div className="flex flex-wrap gap-3">
+              <button className="rounded bg-cyan-300 px-4 py-3 font-semibold text-slate-950" onClick={() => changeMode('BRIEFING')}>Start guided tour</button>
+              <button className="rounded border border-slate-500 px-4 py-3" onClick={() => changeMode('LAB')}>Explore the lab</button>
             </div>
-          </div>
+          </dialog>
         )}
 
         {/* Top-Left & Top-Right Floating Status Bars */}
-        <div className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2">
+        <div className="toolbar pointer-events-none absolute left-3 right-3 top-3 z-20 flex flex-wrap items-center justify-between gap-2">
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded border border-[#272C36] bg-[#14171D]/95 px-2.5 py-1.5 shadow-lg">
             <span className="mr-1 font-mono text-[11px] font-bold tracking-wider text-white">
-              PQC·TWIN
+              PQC LAB
             </span>
             <span className="h-3 w-[1px] bg-[#272C36]" />
             {(['BRIEFING', 'LAB', 'CHALLENGE'] as AppMode[]).map((m, idx) => (
@@ -258,37 +262,21 @@ export function App() {
                 type="button"
                 onClick={() => {
                   labAudio.click();
-                  setMode(m);
-                  setShowOnboarding(false);
-                  if (m === 'BRIEFING') {
-                    const card = BRIEFING_CARDS[briefingStep];
-                    setSelectedStation(card.station);
-                    flyTo(card.focus);
-                  }
+                  changeMode(m);
                 }}
+                aria-pressed={mode === m}
                 className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold tracking-wide transition ${
                   mode === m
                     ? 'bg-cyan-500/20 text-cyan-300 ring-1 ring-cyan-400/50'
                     : 'text-slate-400 hover:text-slate-100'
                 }`}
               >
-                0{idx + 1} · {m}
+                {['Guide', 'Lab', 'Challenge'][idx]}
               </button>
             ))}
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5 rounded border border-[#272C36] bg-[#14171D]/95 px-2 py-1 shadow-lg">
-            <span className="hidden items-center gap-1.5 px-1.5 font-mono text-[10px] text-slate-300 sm:flex">
-              <span className="h-2 w-2 rounded-full bg-red-500" /> RSA Broken
-              <span className="ml-1 h-2 w-2 rounded-full bg-amber-400" /> GPU Stall
-              <span
-                className={`ml-1 h-2 w-2 rounded-full ${
-                  lattice.badRecoverySucceeded ? 'bg-red-500' : 'bg-emerald-400'
-                }`}
-              />{' '}
-              {lattice.badRecoverySucceeded ? 'Public Recovered' : 'PQC Safe'}
-            </span>
-            <span className="hidden h-3 w-[1px] bg-[#272C36] sm:block" />
             <button
               type="button"
               onClick={() => {
@@ -312,12 +300,12 @@ export function App() {
               onClick={() => setManualOpen(true)}
               className="flex items-center gap-1 rounded border border-[#272C36] bg-[#1A1E26] px-2 py-0.5 font-mono text-[10px] text-slate-200 hover:border-slate-500"
             >
-              <BookOpen className="h-3 w-3 text-amber-300" /> MANUAL
+              <BookOpen className="h-3 w-3 text-amber-300" /> Glossary
             </button>
             <button
               type="button"
               onClick={handleToggleFullscreen}
-              title="Fullscreen presentation mode"
+              aria-pressed={isFullscreen} aria-label="Full screen" title="Fullscreen presentation mode"
               className="rounded border border-[#272C36] bg-[#1A1E26] p-1 text-slate-300 hover:border-slate-500"
             >
               {isFullscreen ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
@@ -330,7 +318,7 @@ export function App() {
                 setAudioOn(next);
                 if (next) labAudio.click();
               }}
-              title="Toggle subtle lab audio"
+              aria-pressed={audioOn} aria-label="Lab sound" title="Toggle subtle lab audio"
               className="rounded border border-[#272C36] bg-[#1A1E26] p-1 text-slate-300 hover:border-slate-500"
             >
               {audioOn ? <Volume2 className="h-3 w-3 text-cyan-400" /> : <VolumeX className="h-3 w-3" />}
@@ -340,17 +328,17 @@ export function App() {
 
         {/* Bottom-Left Camera Jump Bar + Reset Camera (3D Mode) */}
         {viewType === '3D' && (
-          <div className="absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded border border-[#272C36] bg-[#14171D]/90 p-1 shadow-lg">
+          <div className="camera-nav absolute bottom-3 left-3 z-20 flex items-center gap-1 rounded border border-[#272C36] bg-[#14171D]/90 p-1 shadow-lg">
             {(
               [
-                ['OVERVIEW', 'FULL BENCH'],
-                ['SHOR_ZONE', 'ZONE 01 · SHOR'],
-                ['LATTICE_ZONE', 'ZONE 02 · LATTICE'],
-                ['NOISE_CLOSEUP', 'LWE NOISE'],
+                ['OVERVIEW', 'Overview'],
+                ['SHOR_ZONE', 'Shor'],
+                ['LATTICE_ZONE', 'Lattice'],
+                ['NOISE_CLOSEUP', 'Noise'],
               ] as Array<[CameraFocus, string]>
             ).map(([focus, label]) => (
               <button
-                key={focus}
+                key={focus} aria-pressed={cameraFocus === focus}
                 type="button"
                 onClick={() => {
                   labAudio.click();
@@ -374,7 +362,7 @@ export function App() {
               title="Reset camera"
               className="ml-0.5 flex items-center gap-1 rounded border border-[#272C36] bg-[#1A1E26] px-2 py-1 font-mono text-[10px] text-slate-300 hover:border-cyan-400/50"
             >
-              <RotateCcw className="h-3 w-3" /> RESET
+              <RotateCcw className="h-3 w-3" /> Reset
             </button>
           </div>
         )}
@@ -382,6 +370,7 @@ export function App() {
 
       {/* Right Stations & Telemetry Dock */}
       <StationsDock
+        onModeChange={changeMode}
         mode={mode}
         audience={audience}
         onChangeAudience={setAudience}
@@ -393,15 +382,27 @@ export function App() {
         shorBase={shorBase}
         shorResult={shorResult}
         onChangeShor={(N, a, focus) => {
+          setIsPlayingInterference(false);
+          setInterferenceStage(3);
           setShorN(N);
           setShorBase(a);
           setLastShot(null);
           if (focus) flyTo(focus);
         }}
         interferenceStage={interferenceStage}
-        onChangeInterferenceStage={setInterferenceStage}
+        onChangeInterferenceStage={stage => {
+          setIsPlayingInterference(false);
+          if (stage === 4) handleSampleShot();
+          else { setLastShot(null); setInterferenceStage(stage); }
+        }}
         isPlayingInterference={isPlayingInterference}
-        onTogglePlayInterference={() => setIsPlayingInterference((v) => !v)}
+        onTogglePlayInterference={() => {
+          if (!isPlayingInterference && interferenceStage >= 3) {
+            setInterferenceStage(1);
+            setLastShot(null);
+          }
+          setIsPlayingInterference(!isPlayingInterference);
+        }}
         lastShot={lastShot}
         onSampleShot={handleSampleShot}
         skewness={skewness}

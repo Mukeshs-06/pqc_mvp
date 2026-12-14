@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { BookOpen, X } from 'lucide-react';
 import { GLOSSARY_ITEMS } from '../data/curriculum';
 
@@ -8,19 +8,11 @@ interface LabManualModalProps {
 }
 
 export const LabManualModal: React.FC<LabManualModalProps> = ({ open, onClose }) => {
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+    <dialog aria-label="PQC glossary" ref={node => { if (node && !node.open) node.showModal(); }}
+      onCancel={onClose} className="w-[94vw] max-w-3xl bg-transparent text-slate-100">
       <div className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded border border-[#272C36] bg-[#14171D] shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#272C36] px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -64,6 +56,6 @@ export const LabManualModal: React.FC<LabManualModalProps> = ({ open, onClose })
           ))}
         </div>
       </div>
-    </div>
+    </dialog>
   );
 };
